@@ -91,7 +91,10 @@ home. A run is one execution. A daemon service stays alive.
 The full cross-template contract lives in
 [docs/template-contract.md](docs/template-contract.md). Run `just check` before
 finishing template or contract documentation changes; it validates structure,
-not your local values.
+not your local values. After a rebuild, run
+`scripts/check-image-access sannux/<template>:latest`: it starts the real
+entrypoint offline as the non-root user and checks that image-installed files are
+readable and executable by that user.
 
 When the distinction matters, avoid using `agent` by itself. Prefer precise
 terms like `CLI agent`, `TUI session`, `ephemeral run`, `persistent agent`,

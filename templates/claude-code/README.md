@@ -296,4 +296,6 @@ may reuse older tools. Upstream-owned locks and compatibility bounds stay intact
 Floating tools favor freshness, not reproducibility: upstream changes or outages
 can break builds or compatibility. Do not restore pins without explicit owner
 approval. Rebuilds do not restart containers or refresh mounted extensions or
-home-installed binaries that shadow the image's PATH.
+home-installed binaries that shadow the image's PATH. After rebuilding, run
+`scripts/check-image-access sannux/claude-code:latest` from the repo root: it
+starts `/entrypoint.sh` offline as `agent`, without credentials.
