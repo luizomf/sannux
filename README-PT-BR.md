@@ -93,7 +93,10 @@ funcionando. Um run é uma execução. Um serviço daemon fica vivo.
 O contrato completo entre templates fica em
 [docs/template-contract.md](docs/template-contract.md). Rode `just check` antes
 de finalizar mudanças em templates ou na documentação de contrato; ele valida
-estrutura, não os seus valores locais.
+estrutura, não os seus valores locais. Depois de um rebuild, rode
+`scripts/check-image-access sannux/<template>:latest`: ele inicia o entrypoint
+real offline como usuário não-root e confere se os arquivos instalados na imagem
+podem ser lidos e executados por esse usuário.
 
 Quando a distinção importar, evite usar `agente` sozinho. Prefira termos
 precisos como `agente de CLI`, `sessão TUI`, `run efêmero`,

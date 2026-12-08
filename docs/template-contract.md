@@ -64,6 +64,10 @@ binaries that override the image's PATH.
 Resolve a release once before fetching its artifact and matching upstream
 checksum; fail on missing assets or checksum mismatch. Keep image-installed
 executables usable by non-root users independently of the mounted home.
+Copy build-context files with an explicit `COPY --chmod=...`: plain `COPY`
+keeps the checkout's modes, and a restrictive umask then ships files the
+non-root user cannot read or run. Check built images with
+`scripts/check-image-access <image>`.
 Use simple official installers rather than a custom update framework.
 
 Inspect real CLI/API/schema and engine dependencies before changing selectors.

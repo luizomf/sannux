@@ -83,6 +83,22 @@ class ToolUpdatePolicyTests(unittest.TestCase):
                                        instruction + "\nENV DEBIAN_FRONTEND",
                                        "RTK must not be installed")
 
+    def test_build_context_copies_need_explicit_modes(self) -> None:
+        for path in sorted((self.root / "templates").glob("*/Dockerfile")):
+            relative = str(path.relative_to(self.root))
+            with self.subTest(template=path.parent.name):
+                self.reject_change(relative, "ENV DEBIAN_FRONTEND",
+                                   "COPY entrypoint.sh /entrypoint.sh\nENV DEBIAN_FRONTEND",
+                                   "needs an explicit --chmod")
+        for template in ["agy", "claude-code", "codex-ollama", "pi", "remote-dev"]:
+            relative = f"templates/{template}/Dockerfile"
+            text = (self.root / relative).read_text()
+            old = next(line for line in text.splitlines()
+                       if line.startswith("COPY --chmod="))
+            new = "COPY " + old.split(maxsplit=2)[2]
+            with self.subTest(template=template, line=old):
+                self.reject_change(relative, old, new, "needs an explicit --chmod")
+
     def test_codex_floats_without_losing_cli_checks(self) -> None:
         for template in ["pi", "codex", "codex-ollama", "remote-dev"]:
             relative = f"templates/{template}/Dockerfile"

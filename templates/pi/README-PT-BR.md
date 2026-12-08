@@ -411,7 +411,9 @@ nova. A extensão descartável registra uma flag que deve aparecer
 na saída de `--help` do Pi; nenhum modelo é invocado. A página HTTP de teste fica
 apenas no loopback de um contêiner sem rede externa. Combine com
 `./check-uv.sh [imagem-candidata]`. Nenhum script consulta catálogos de modelos,
-carrega snapshots de extensões montadas ou usa credenciais.
+carrega snapshots de extensões montadas ou usa credenciais. Na raiz do
+repositório, `scripts/check-image-access [imagem-candidata]` também inicia o
+entrypoint real `pi` como `agent` e confere os modos dos arquivos da imagem.
 
 ## O que é montado
 

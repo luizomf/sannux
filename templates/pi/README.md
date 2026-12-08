@@ -405,7 +405,9 @@ extension registers a flag that must appear in Pi's
 `--help` output; no model is invoked. Its HTTP fixture lives only on loopback
 inside a network-disabled container. Pair it with
 `./check-uv.sh [candidate-image]`. Neither script queries model catalogs, loads
-mounted extension snapshots, or uses credentials.
+mounted extension snapshots, or uses credentials. From the repo root,
+`scripts/check-image-access [candidate-image]` also starts the real `pi`
+entrypoint as `agent` and checks image file modes.
 
 ## What's mounted
 

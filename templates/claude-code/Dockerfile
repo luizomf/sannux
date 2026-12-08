@@ -75,7 +75,7 @@ RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh \
     && rm /tmp/claude-install.sh \
     && claude --version
 
-COPY ./entrypoint.sh /entrypoint.sh
+COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 
 USER agent
 WORKDIR /workspace

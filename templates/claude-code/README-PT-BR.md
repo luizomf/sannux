@@ -301,4 +301,6 @@ Locks e limites de compatibilidade mantidos pelo upstream são preservados.
 Versões flutuantes favorecem atualização, não reprodutibilidade: mudanças ou
 falhas do upstream podem quebrar builds ou compatibilidade. Não reintroduza pins
 sem aprovação explícita do dono. Rebuilds não reiniciam contêineres nem atualizam
-extensões montadas ou binários da home que tenham precedência no PATH.
+extensões montadas ou binários da home que tenham precedência no PATH. Depois do
+rebuild, rode `scripts/check-image-access sannux/claude-code:latest` na raiz do
+repositório: ele inicia o `/entrypoint.sh` offline como `agent`, sem credenciais.
