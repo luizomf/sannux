@@ -949,6 +949,21 @@ class ContractCheck:
             "floating uv/uvx installed outside the mounted home",
         )
 
+    def check_copy_file_modes(self) -> None:
+        # Plain COPY keeps the build context's modes; a 0700 checkout (umask 077)
+        # would ship files the non-root agent user cannot read or execute.
+        for dockerfile in sorted(self.path("templates").glob("*/Dockerfile")):
+            relative = str(dockerfile.relative_to(self.root))
+            for line in self.read(relative).splitlines():
+                words = line.split()
+                if not words or words[0].upper() not in {"COPY", "ADD"}:
+                    continue
+                if any(word.startswith("--from=") for word in words):
+                    continue
+                if not any(word.startswith("--chmod=") for word in words):
+                    self.fail(relative, "build-context COPY/ADD needs an explicit --chmod: "
+                                        + line.strip())
+
     def check_tool_update_policy(self) -> None:
         # Owner policy: channel selectors, not repository-owned tool versions.
         # These are structural guards, not a promise of upstream compatibility.
@@ -1215,6 +1230,7 @@ class ContractCheck:
         self.check_pi_readmes()
         self.check_pi_dockerfile()
         self.check_tool_update_policy()
+        self.check_copy_file_modes()
         self.check_pi_compose()
         self.check_pi_env_example()
         self.check_pi_setup_script()
