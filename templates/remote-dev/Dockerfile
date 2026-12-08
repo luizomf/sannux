@@ -79,9 +79,8 @@ RUN set -eux; \
         --create-home --shell /bin/bash "${REMOTE_USER}"; \
     passwd -d "${REMOTE_USER}"
 
-COPY sshd_config /etc/ssh/sshd_config
-COPY sshd-entrypoint.sh /usr/local/bin/sannux-sshd
-RUN chmod 0755 /usr/local/bin/sannux-sshd
+COPY --chmod=0644 sshd_config /etc/ssh/sshd_config
+COPY --chmod=0755 sshd-entrypoint.sh /usr/local/bin/sannux-sshd
 
 USER ${REMOTE_USER}
 WORKDIR /workspace

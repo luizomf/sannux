@@ -56,10 +56,9 @@ RUN mkdir -p /opt/sannux/browser-fetch \
     && npm install --prefix /opt/sannux/browser-fetch --omit=dev --ignore-scripts playwright-core \
     && npm cache clean --force
 
-COPY browser-fetch/browser-fetch.mjs /opt/sannux/browser-fetch/browser-fetch.mjs
+COPY --chmod=0755 browser-fetch/browser-fetch.mjs /opt/sannux/browser-fetch/browser-fetch.mjs
 
-RUN chmod 0755 /opt/sannux/browser-fetch/browser-fetch.mjs \
-    && ln -sf /opt/sannux/browser-fetch/browser-fetch.mjs /usr/local/bin/browser-fetch
+RUN ln -sf /opt/sannux/browser-fetch/browser-fetch.mjs /usr/local/bin/browser-fetch
 
 # Codex CLI itself. The npm package installs the `codex` binary on PATH.
 # Under the hood it's a Rust core wrapped by an npm shim. This template uses
