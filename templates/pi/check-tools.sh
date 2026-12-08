@@ -20,6 +20,35 @@ for tool in node npm pi codex; do
     command -v "$tool"
     timeout 30 "$tool" --version
 done
+# ImageMagick text rendering must work without -font (default-font regression).
+magick -size 64x64 xc:red /tmp/tile.png
+timeout 30 magick montage -label '%f' /tmp/tile.png /tmp/tile.png /tmp/montage.png
+timeout 30 magick -size 200x50 label:Sannux /tmp/label.png
+# Poppler reads a minimal text PDF generated here, not just `--version`.
+python3 - <<'PY'
+objects = [
+    b"<< /Type /Catalog /Pages 2 0 R >>",
+    b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100]"
+    b" /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    None,
+    b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+]
+stream = b"BT /F1 18 Tf 20 40 Td (Sannux PDF smoke) Tj ET"
+objects[3] = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream)
+pdf, offsets = bytearray(b"%PDF-1.4\n"), []
+for number, body in enumerate(objects, 1):
+    offsets.append(len(pdf))
+    pdf += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+xref = len(pdf)
+pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+pdf += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+pdf += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+open("/tmp/smoke.pdf", "wb").write(pdf)
+PY
+timeout 30 pdftotext /tmp/smoke.pdf - | grep -q 'Sannux PDF smoke'
+timeout 30 pdftoppm -png -r 30 -singlefile /tmp/smoke.pdf /tmp/smoke-page
+test -s /tmp/smoke-page.png
 timeout 30 pi --help > /tmp/pi-help
 for flag in --print --no-session --tools; do grep -q -- "$flag" /tmp/pi-help; done
 timeout 30 codex exec --help > /tmp/codex-help

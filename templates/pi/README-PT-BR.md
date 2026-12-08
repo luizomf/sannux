@@ -404,8 +404,9 @@ preserva checagens de CLI, não verifica acesso real ao modelo. Nunca restaure u
 pin sem aprovação explícita do dono.
 
 Rode `./check-tools.sh [imagem-candidata]` para testes offline não-root de engines
-Node/npm, flags dos CLIs Pi/Codex, extensão TypeScript do Pi e
-browser-fetch/Chromium. O check também rejeita RTK no PATH da candidata com home
+Node/npm, flags dos CLIs Pi/Codex, extensão TypeScript do Pi,
+browser-fetch/Chromium, PDF (`pdftotext`/`pdftoppm`) e fonte padrão do
+ImageMagick (`montage`). O check também rejeita RTK no PATH da candidata com home
 nova. A extensão descartável registra uma flag que deve aparecer
 na saída de `--help` do Pi; nenhum modelo é invocado. A página HTTP de teste fica
 apenas no loopback de um contêiner sem rede externa. Combine com
