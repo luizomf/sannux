@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Offline image check: the image's default (non-root) user can start the real
+# entrypoint and use image-installed files, whatever the build context's file
+# modes were. No .env, credentials, network or host mounts are used.
+set -euo pipefail
+
+if [[ $# -lt 1 || ${1:-} == -* ]]; then
+    echo "Usage: $0 <image> [entrypoint args...]  (default args: --version)" >&2
+    exit 2
+fi
+image="$1"
+shift
+(($#)) || set -- --version
+
+run=(docker run --rm -i --pull=never --network none --init
+    --tmpfs /home/agent:mode=1777 --tmpfs /tmp:mode=1777)
+
+# Real ENTRYPOINT through tini as the image's default user, like Compose runs.
+if ! "${run[@]}" "$image" "$@" </dev/null; then
+    echo "FAIL: $image entrypoint did not start as the default user" >&2
+    exit 1
+fi
+
+"${run[@]}" --entrypoint /bin/sh "$image" -s <<'SH'
+set -eu
+if [ "$(id -u)" -eq 0 ]; then
+    echo "FAIL: default user is root" >&2
+    exit 1
+fi
+paths=""
+for path in /entrypoint.sh /opt/sannux /usr/local; do
+    if [ -e "$path" ]; then paths="$paths $path"; fi
+done
+# Unreadable files, executables the user cannot run, untraversable directories.
+# shellcheck disable=SC2086
+bad="$(find $paths -xdev ! -type l \( ! -readable \
+    -o \( -type f -perm /111 ! -executable \) \
+    -o \( -type d ! -executable \) \) -print 2>&1 | head -n 20)"
+if [ -n "$bad" ]; then
+    echo "FAIL: not usable by $(id -un) (uid $(id -u)):" >&2
+    echo "$bad" >&2
+    exit 1
+fi
+echo "OK: entrypoint and image files usable by $(id -un) (uid $(id -u))"
+SH
