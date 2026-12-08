@@ -398,7 +398,8 @@ The offline `just check` guard enforces floating tools and preserved CLI checks,
 not live model access. Never restore a pin without explicit owner approval.
 
 Run `./check-tools.sh [candidate-image]` for offline non-root Node/npm engine,
-Pi/Codex CLI flag, Pi TypeScript extension and browser-fetch/Chromium checks.
+Pi/Codex CLI flag, Pi TypeScript extension, browser-fetch/Chromium, PDF
+(`pdftotext`/`pdftoppm`) and ImageMagick default-font (`montage`) checks.
 The check also rejects RTK on PATH in the fresh candidate. The disposable
 extension registers a flag that must appear in Pi's
 `--help` output; no model is invoked. Its HTTP fixture lives only on loopback
