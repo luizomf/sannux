@@ -99,6 +99,15 @@ class ToolUpdatePolicyTests(unittest.TestCase):
             with self.subTest(template=template, line=old):
                 self.reject_change(relative, old, new, "needs an explicit --chmod")
 
+    def test_every_template_upgrades_debian_packages(self) -> None:
+        for path in sorted((self.root / "templates").glob("*/Dockerfile")):
+            relative = str(path.relative_to(self.root))
+            for old, new in [("    && apt-get upgrade -y --no-install-recommends \\\n", ""),
+                             ("apt-get upgrade -y", "# apt-get upgrade -y")]:
+                with self.subTest(template=path.parent.name, change=new):
+                    self.reject_change(relative, old, new,
+                                       "apt-get upgrade of inherited Debian packages")
+
     def test_self_update_guards_remain(self) -> None:
         self.reject_change("templates/claude-code/Dockerfile",
                            "ENV DISABLE_AUTOUPDATER=1\n", "",

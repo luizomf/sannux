@@ -33,8 +33,10 @@ stable/latest do upstream; Node.js segue o LTS atual e npm segue latest.
 Use `just rebuild <template>` ou `docker compose build --no-cache --pull` na pasta
 do template para resolver ferramentas atuais, incluindo a imagem oficial
 `uv:latest` do Pi. Builds comuns com cache podem reutilizar ferramentas antigas.
-Pacotes Debian atualizam dentro da distribuição Debian fixada; locks de
-dependências e limites de runtime do upstream (especialmente Hermes) permanecem.
+Pacotes Debian atualizam dentro da distribuição Debian fixada: cada imagem roda
+`apt-get upgrade`, então um rebuild também traz as correções de segurança do
+Debian para os pacotes herdados da base fixada. Locks de dependências e limites
+de runtime do upstream (especialmente Hermes) permanecem.
 
 Versões flutuantes trocam reprodutibilidade por atualização: mudanças ou falhas
 do upstream podem quebrar builds ou compatibilidade. Rebuilds não reiniciam
@@ -42,8 +44,8 @@ contêineres existentes, atualizam extensões montadas nem substituem binários 
 home que tenham precedência no PATH. Não reintroduza pins sem aprovação explícita
 do dono. Veja a [auditoria de compatibilidade](docs/tool-update-compatibility-PT-BR.md).
 
-Para correções de segurança da base, primeiro obtenha o `Dockerfile` atualizado:
-`--pull` não avança um digest fixado. Faça o rebuild em cada host Docker e depois
+Para uma nova imagem base (atualização do digest), primeiro obtenha o
+`Dockerfile` atualizado: `--pull` não avança um digest fixado. Faça o rebuild em cada host Docker e depois
 encerre e abra novamente os runs interativos ou recrie os serviços Compose
 pretendidos. Reiniciar um contêiner antigo continua usando a imagem antiga.
 Atualizar o SO do host não corrige o userland dos contêineres; atualizar a base
