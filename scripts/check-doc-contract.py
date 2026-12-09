@@ -964,6 +964,19 @@ class ContractCheck:
                     self.fail(relative, "build-context COPY/ADD needs an explicit --chmod: "
                                         + line.strip())
 
+    def check_self_update_guards(self) -> None:
+        # The image is the update channel. In-container self-updates write into
+        # the mounted home and a home binary then shadows the rebuilt image.
+        self.require_contains("templates/claude-code/Dockerfile",
+                              self.read("templates/claude-code/Dockerfile"),
+                              "ENV DISABLE_AUTOUPDATER=1",
+                              "Claude Code self-update disabled in the image")
+        for template, tool in [("claude-code", "claude"), ("agy", "agy")]:
+            relative = f"templates/{template}/entrypoint.sh"
+            self.require_regex(relative, self.read(relative),
+                               rf'-x "\$HOME/\.local/bin/{tool}" \]\].*?>&2\s*\nfi',
+                               f"stderr warning when ~/.local/bin/{tool} shadows the image")
+
     def check_tool_update_policy(self) -> None:
         # Owner policy: channel selectors, not repository-owned tool versions.
         # These are structural guards, not a promise of upstream compatibility.
@@ -1230,6 +1243,7 @@ class ContractCheck:
         self.check_pi_readmes()
         self.check_pi_dockerfile()
         self.check_tool_update_policy()
+        self.check_self_update_guards()
         self.check_copy_file_modes()
         self.check_pi_compose()
         self.check_pi_env_example()

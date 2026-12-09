@@ -261,7 +261,12 @@ do Claude que você aceita expor para aquela run.
 - Node.js LTS atual + Claude Code do canal stable do instalador oficial.
   O binário nativo é copiado para `/usr/local/bin/claude`, disponível com uma home
   nova sem instalação em runtime. Instalações intencionais em
-  `~/.local/bin/claude` ainda têm precedência.
+  `~/.local/bin/claude` ainda têm precedência, e o entrypoint avisa no stderr
+  quando isso acontece.
+- `DISABLE_AUTOUPDATER=1`: a imagem é o canal de atualização, então o
+  auto-update do Claude Code fica desligado em vez de baixar arquivos na home
+  montada e instalar um `~/.local/bin/claude` que esconde os próximos rebuilds.
+  Use `DISABLE_AUTOUPDATER=` no `.env` para religar.
 - Python 3 + pip + venv.
 - `build-essential` para projetos com dependências nativas.
 - Utilitários de CLI: `git`, `rg`, `fd`, `jq`, `fzf`, `bat`, `tree`, `less`,

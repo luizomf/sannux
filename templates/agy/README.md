@@ -27,7 +27,11 @@ The image installs Antigravity CLI into `/usr/local/bin` during the build using
 the official https://antigravity.google/cli/install.sh installer with
 `--dir /usr/local/bin`. The installer verifies the current release's SHA512
 checksum. Fresh homes need no runtime download; a deliberate `~/.local/bin/agy`
-installation can still override the image binary.
+installation can still override the image binary. The entrypoint warns on
+stderr when it does, because rebuilds never replace that copy. The image binary
+cannot self-update (`/usr/local/bin` is read-only for `agent`); a home copy
+usually comes from older template versions that installed agy into the home on
+first run. Remove it to go back to the image binary.
 
 ## Setup
 

@@ -99,6 +99,17 @@ class ToolUpdatePolicyTests(unittest.TestCase):
             with self.subTest(template=template, line=old):
                 self.reject_change(relative, old, new, "needs an explicit --chmod")
 
+    def test_self_update_guards_remain(self) -> None:
+        self.reject_change("templates/claude-code/Dockerfile",
+                           "ENV DISABLE_AUTOUPDATER=1\n", "",
+                           "Claude Code self-update disabled")
+        for template, tool in [("claude-code", "claude"), ("agy", "agy")]:
+            relative = f"templates/{template}/entrypoint.sh"
+            for old, new in [(f'-x "$HOME/.local/bin/{tool}"', '-x "/nonexistent"'),
+                             ('image." >&2', 'image."')]:
+                with self.subTest(template=template, change=new):
+                    self.reject_change(relative, old, new, f"~/.local/bin/{tool} shadows")
+
     def test_codex_floats_without_losing_cli_checks(self) -> None:
         for template in ["pi", "codex", "codex-ollama", "remote-dev"]:
             relative = f"templates/{template}/Dockerfile"

@@ -75,6 +75,11 @@ RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh \
     && rm /tmp/claude-install.sh \
     && claude --version
 
+# The image is the update channel (`just rebuild`). A self-update would stage
+# downloads in the mounted home and install a ~/.local/bin/claude that shadows
+# the rebuilt binary. Set DISABLE_AUTOUPDATER= in .env to re-enable it.
+ENV DISABLE_AUTOUPDATER=1
+
 COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 
 USER agent
