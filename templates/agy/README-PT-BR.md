@@ -27,7 +27,12 @@ A imagem instala o Antigravity CLI em `/usr/local/bin` durante o build usando o
 instalador oficial https://antigravity.google/cli/install.sh com
 `--dir /usr/local/bin`. O instalador verifica o SHA512 da versão atual.
 Homes novas não precisam de download em runtime; uma instalação intencional em
-`~/.local/bin/agy` ainda pode ter precedência sobre o binário da imagem.
+`~/.local/bin/agy` ainda pode ter precedência sobre o binário da imagem. O
+entrypoint avisa no stderr quando isso acontece, porque rebuilds nunca
+substituem essa cópia. O binário da imagem não se auto-atualiza
+(`/usr/local/bin` é somente leitura para `agent`); uma cópia na home costuma vir
+de versões antigas do template, que instalavam o agy na home na primeira run.
+Remova-a para voltar ao binário da imagem.
 
 ## Setup
 

@@ -60,6 +60,10 @@ installers resolve current releases again and external image stages refresh.
 Normal cached builds may reuse older tools. Rebuilds do not restart containers
 or update mounted extension snapshots, application state or home-installed
 binaries that override the image's PATH.
+Because the image is the update channel, turn off a CLI's in-container
+self-updater when it would write into the mounted home (Claude Code:
+`ENV DISABLE_AUTOUPDATER=1`). Entrypoints that put `~/.local/bin` first on PATH
+warn on stderr when a home binary shadows the image's.
 
 Resolve a release once before fetching its artifact and matching upstream
 checksum; fail on missing assets or checksum mismatch. Keep image-installed
