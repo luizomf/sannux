@@ -81,7 +81,9 @@ runtime constraints (such as Hermes' Python) are not sannux tool pins: consume
 those with the current upstream source, without rewriting them. Protocol/schema
 versions, Dockerfile syntax, model examples and UID/port values are not tool pins.
 Debian packages track the repositories of the pinned Debian distribution, not
-necessarily each project's newest release.
+necessarily each project's newest release. Each Dockerfile runs
+`apt-get upgrade -y` right after `apt-get update`, so a rebuild also carries
+Debian's security fixes for packages inherited from the pinned base.
 
 Floating tools favor fresh rebuilds over reproducibility: upstream changes or
 outages can break a build or compatibility. Report concrete failures; do not

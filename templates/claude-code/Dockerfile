@@ -24,7 +24,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # fonts-urw-base35 backs ImageMagick's default font (Helvetica), so text
 # rendering such as `magick montage -label` works without `-font`.
+# Upgrade inherited base packages too: each rebuild carries Debian's security
+# fixes within the pinned distribution, not only the packages named below.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl wget gnupg tmux gnupg \
         build-essential git git-lfs openssh-client \

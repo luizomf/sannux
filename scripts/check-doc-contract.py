@@ -1001,6 +1001,11 @@ class ContractCheck:
                     self.fail(relative, "only the Debian base may be digest-pinned")
             self.require_regex(relative, text, r"^FROM debian:\S+@sha256:[a-f0-9]{64}$",
                                "digest-pinned Debian base")
+            # The digest is pinned, so only an upgrade brings Debian security
+            # fixes for inherited packages into a rebuild.
+            self.require_regex(relative, code,
+                               r"apt-get update \\\s*&& apt-get upgrade -y\b",
+                               "apt-get upgrade of inherited Debian packages")
             self.require_terms(relative, text, [
                 "https://deb.nodesource.com/setup_lts.x",
                 "npm install --global --engine-strict npm@latest",

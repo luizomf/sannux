@@ -32,7 +32,9 @@ stable/latest channels; Node.js follows current LTS and npm follows latest.
 Use `just rebuild <template>` or `docker compose build --no-cache --pull` in the
 template folder to resolve current tools, including Pi's official `uv:latest`
 image. Ordinary cached builds may reuse older tools. Debian packages update
-within the pinned Debian distribution; upstream-owned dependency locks and
+within the pinned Debian distribution: each image runs `apt-get upgrade`, so a
+rebuild also brings Debian's security fixes for packages inherited from the
+pinned base. Upstream-owned dependency locks and
 runtime compatibility bounds (notably Hermes') remain intact.
 
 Floating tools trade reproducibility for freshness: upstream changes or outages
@@ -41,8 +43,8 @@ refresh mounted extensions, or replace home-installed binaries that shadow the
 image's PATH. Do not reintroduce tool pins without explicit owner approval.
 See the [compatibility audit](docs/tool-update-compatibility.md).
 
-For base-image security updates, first obtain the updated `Dockerfile`: `--pull`
-cannot advance a digest pin. Rebuild on each Docker host, then end and relaunch
+For a new base image (a digest refresh), first obtain the updated `Dockerfile`:
+`--pull` cannot advance a digest pin. Rebuild on each Docker host, then end and relaunch
 interactive runs or recreate the intended Compose services. Restarting an old
 container still uses its old image. Host OS updates do not patch container
 userland; updating the base does not guarantee that installed tools are CVE-free.
