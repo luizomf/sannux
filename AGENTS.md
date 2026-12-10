@@ -75,13 +75,14 @@ container is within its reach.
 - `.env.example` holds only fake values; real `.env` files, tokens, agent homes
   and logs are never committed.
 
-`just check` enforces: the two host-path mounts and their guards; Compose
-ports on `${<NAME>_BIND_ADDRESS:-127.0.0.1}` with a matching loopback line in
-`.env.example`; no other host access from Compose (other mounts, short-syntax
-volumes, `privileged`, added capabilities, devices, host namespaces, the Docker
-socket); executable `setup-host.sh` scripts that call `reject_unsafe_path`;
-`COPY --chmod`; the self-update guards; and the pin policy. Each check has a
-test that feeds it a broken copy of the repo, so keep one per check.
+`just check` enforces: the two host-path mounts and their guards; Compose ports
+on `${<NAME>_BIND_ADDRESS:-127.0.0.1}` with a matching loopback line in
+`.env.example`; no other mounts or short-syntax volumes in `compose.yml`, and no
+`privileged`, added capabilities, devices, `security_opt`, host namespaces,
+Docker socket, `secrets`/`configs` or `include`/`extends`; executable
+`setup-host.sh` scripts that call `reject_unsafe_path`; `COPY --chmod`; the
+self-update guards; and the pin policy. Each check has a test that feeds it a
+broken copy of the repo, so keep one per check.
 
 ## Docs and delivery
 

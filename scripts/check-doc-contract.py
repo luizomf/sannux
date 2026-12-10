@@ -26,10 +26,12 @@ HOST_DIR_SOURCE = re.compile(r"^\$\{(?:WORKSPACE_PATH|AGENT_HOME_PATH):\?[^}]*\}
 READ_ONLY_EXTRA_SOURCES = {
     "codex-ollama": "${CODEX_MODEL_CATALOG_HOST_PATH:-./model_catalog.json}",
 }
-# Each of these hands the agent the host (or root on it): an approvals-bypassed
-# agent must never get them by default.
+# Each of these hands the agent the host (or root on it), or brings in host
+# files or Compose config this checker does not see: an approvals-bypassed agent
+# must never get them by default.
 FORBIDDEN_COMPOSE = [
-    (r"^\s*(privileged|cap_add|devices|security_opt|volumes_from):",
+    (r"^\s*(privileged|cap_add|devices|security_opt|volumes_from"
+     r"|secrets|configs|include|extends):",
      "is not allowed in agent containers"),
     (r"^\s*(network_mode|pid|ipc|userns_mode|uts):\s*['\"]?host\b",
      "host namespace is not allowed in agent containers"),

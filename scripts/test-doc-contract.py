@@ -248,6 +248,9 @@ class ContractCheckTests(unittest.TestCase):
                 ("devices: ['/dev/kvm:/dev/kvm']", "devices is not allowed"),
                 ("network_mode: host", "network_mode host namespace is not allowed"),
                 ("pid: host", "pid host namespace is not allowed"),
+                ("secrets: [host_key]", "secrets is not allowed"),
+                ("extends: {file: ../other/compose.yml, service: agent}",
+                 "extends is not allowed"),
                 ("environment: {DOCKER_HOST: unix:///var/run/docker.sock}",
                  "docker.sock must not be reachable"),
             ]:

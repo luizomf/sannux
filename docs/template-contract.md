@@ -146,9 +146,10 @@ just check
 The check is offline and structural. It guards the rules above that past
 incidents or the tool update policy rely on: host path bind guards and blank
 `.env.example` paths, loopback ports in Compose and `.env.example`, no other
-host mounts or host access, `setup-host.sh` path guards and executable bit,
-explicit `COPY --chmod`, self-update and shadow-binary guards, and the tool
-update policy. Each guard has a regression test in
-`scripts/test-doc-contract.py` that feeds it a broken copy. It does not
+mounts and no `privileged`, capabilities, devices, host namespaces, Docker
+socket, secrets, configs or included files in `compose.yml`, `setup-host.sh`
+path guards and executable bit, explicit `COPY --chmod`, self-update and
+shadow-binary guards, and the tool update policy. Each guard has a regression
+test in `scripts/test-doc-contract.py` that feeds it a broken copy. It does not
 check prose or user-specific values such as real paths, selected model names,
 provider URLs, or local folder names.
