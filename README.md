@@ -49,11 +49,11 @@ interactive runs or recreate the intended Compose services. Restarting an old
 container still uses its old image. Host OS updates do not patch container
 userland; updating the base does not guarantee that installed tools are CVE-free.
 
-**Maintaining shared images or runners?** Follow the
-[maintenance checklist in AGENTS.md](AGENTS.md#shared-runtime-maintenance-checklist).
-Check real consumers, synthetic config, fresh-home non-root behavior and launcher
-contracts, then record coverage. Pi image smoke tests do **not** validate the
-inbox or separate Daily workflow; production runs require scoped authorization.
+**Maintaining images other runs depend on?** `just rebuild` overwrites
+`sannux/<template>:latest`. Build a candidate tag with `docker build` first,
+check it with `scripts/check-image-access <image>` (non-root, empty home, no
+network) and test the workflows that use it. Image smoke tests do **not**
+validate those downstream workflows.
 
 ## Vídeo (PT-BR 🇧🇷)
 

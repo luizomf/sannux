@@ -51,11 +51,11 @@ pretendidos. Reiniciar um contêiner antigo continua usando a imagem antiga.
 Atualizar o SO do host não corrige o userland dos contêineres; atualizar a base
 não garante que as ferramentas instaladas estejam livres de CVEs.
 
-**Vai manter imagens ou runners compartilhados?** Siga o
-[checklist de manutenção em AGENTS.md](AGENTS.md#shared-runtime-maintenance-checklist).
-Confira consumidores reais, config sintética, uso não-root com home nova e
-contratos dos launchers; registre a cobertura. Smoke tests da imagem Pi **não**
-validam o fluxo do inbox nem o Daily separado; produção exige autorização escopada.
+**Vai manter imagens das quais outros runs dependem?** `just rebuild`
+sobrescreve `sannux/<template>:latest`. Primeiro gere uma tag candidata com
+`docker build`, confira com `scripts/check-image-access <imagem>` (não-root,
+home vazia, sem rede) e teste os fluxos que a usam. Smoke tests da imagem
+**não** validam esses fluxos.
 
 ## Vídeo (PT-BR 🇧🇷)
 

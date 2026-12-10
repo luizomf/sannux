@@ -4,8 +4,7 @@ Owner-authorized policy change: [sannux #28](https://github.com/luizomf/sannux/i
 [Português](tool-update-compatibility-PT-BR.md).
 
 Only the Debian base stays pinned. This audit records observations, not new
-version requirements. See the [contract](template-contract.md) and
-[maintenance checklist](../AGENTS.md#shared-runtime-maintenance-checklist).
+version requirements. See the [contract](template-contract.md).
 
 > **Historical audit (#28):** RTK is no longer installed in any Sannux template
 > following [#37](https://github.com/luizomf/sannux/issues/37). RTK installation,
@@ -24,7 +23,7 @@ version requirements. See the [contract](template-contract.md) and
 | uv | Pi now copies official `uv:latest` binaries into `/usr/local/bin`. Existing offline smoke checks paths, non-root execution and actual venv/run behavior, not an exact version. Latest manifest has linux/amd64 and linux/arm64. |
 | Hermes | Existing upstream `main` installer remains floating. Its [pyproject](https://github.com/NousResearch/hermes-agent/blob/main/pyproject.toml) requires Python `>=3.11,<3.14` and has deliberate dependency pins/aging rules; the installer currently selects Python 3.11. Root [package.json](https://github.com/NousResearch/hermes-agent/blob/main/package.json) requires Node `^22.22.0 || ^24.11.0 || >=26.0.0`, npm `<11.10.0 || >=11.17.0`. [PR #16](https://github.com/luizomf/sannux/pull/16) explains the older bundled-npm failure. Preserve upstream uv/npm locks, engine-strict and installer runtime choices; do not rewrite upstream dependencies. `uv sync --locked` and `npm ci` stay. |
 | Other CLIs/installers | Gemini, Claude/Ollama, OpenCode, Pi and playwright-core already use floating npm distributions. Gemini's vendor ripgrep compatibility link remains unchanged. Antigravity now installs through its official SHA512-verifying installer at image build into `/usr/local/bin`; Claude Code uses the official stable installer and copies the native binary there. Both work without a home-installed executable. Intentional home PATH overrides remain possible. |
-| Scripts/consumers | `just rebuild` now uses `--no-cache --pull`; normal build remains cached. `scripts/rebuild_all_templates` inherits this recipe, but also calls setup (remote-dev setup starts SSH): inspected, not executed as a harmless build-only command. Setup scripts, Compose wiring and browser-fetch implementations were inspected and left unchanged apart from the two native CLI entrypoints. No tracked extension snapshot or dependency lockfile exists in sannux. Mounted extensions, inbox and separate Daily consumers were not loaded or modified. |
+| Scripts/consumers | `just rebuild` now uses `--no-cache --pull`; normal build remains cached. `scripts/rebuild_all_templates` inherits this recipe, but also calls setup (remote-dev setup starts SSH): inspected, not executed as a harmless build-only command. Setup scripts, Compose wiring and browser-fetch implementations were inspected and left unchanged apart from the two native CLI entrypoints. No tracked extension snapshot or dependency lockfile exists in sannux. Mounted extensions and downstream consumers were not loaded or modified. |
 
 Dockerfile syntax version, schema/protocol versions, model examples, ports and
 UID/GID defaults were not treated as pins. Debian packages remain constrained by
@@ -76,8 +75,8 @@ the selected Debian distribution's repositories, not individual upstream latest.
 ## Limits
 
 No full amd64 image build, no rebuild of the other seven template images, no
-credentialed agent run, inbox/Daily launcher execution, mounted-extension test,
+credentialed agent run, downstream launcher execution, mounted-extension test,
 model/API/mail/Queue scan, schedule change or registry push. Existing active
 image tags and containers were not replaced. Image smoke does not establish
-end-to-end inbox or Daily correctness. No blocking incompatibility was observed
+end-to-end correctness of downstream workflows. No blocking incompatibility was observed
 within the tested coverage; floating upstream releases can still change it.

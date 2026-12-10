@@ -4,8 +4,7 @@ Mudança de política autorizada pelo dono: [sannux #28](https://github.com/luiz
 [English](tool-update-compatibility.md).
 
 Somente a base Debian fica fixada. Esta auditoria registra observações, não novas
-exigências de versão. Veja o [contrato](template-contract.md) e o
-[checklist de manutenção](../AGENTS.md#shared-runtime-maintenance-checklist).
+exigências de versão. Veja o [contrato](template-contract.md).
 
 > **Auditoria histórica (#28):** o RTK não é mais instalado em nenhum template
 > Sannux após a [#37](https://github.com/luizomf/sannux/issues/37). Instalação,
@@ -24,7 +23,7 @@ exigências de versão. Veja o [contrato](template-contract.md) e o
 | uv | Pi copia os binários oficiais de `uv:latest` para `/usr/local/bin`. O smoke existente verifica caminhos, uso não-root e comportamento real de venv/run, não versão exata. O manifesto latest inclui linux/amd64 e linux/arm64. |
 | Hermes | O instalador existente do `main` upstream continua flutuante. Seu [pyproject](https://github.com/NousResearch/hermes-agent/blob/main/pyproject.toml) exige Python `>=3.11,<3.14` e possui pins/regras de idade deliberados; o instalador escolhe Python 3.11 atualmente. O [package.json](https://github.com/NousResearch/hermes-agent/blob/main/package.json) raiz exige Node `^22.22.0 || ^24.11.0 || >=26.0.0` e npm `<11.10.0 || >=11.17.0`. A [PR #16](https://github.com/luizomf/sannux/pull/16) explica a falha do npm embarcado anterior. Preservados locks uv/npm, engine-strict e runtimes do instalador; não reescrever dependências do upstream. `uv sync --locked` e `npm ci` continuam. |
 | Outros CLIs/instaladores | Gemini, Claude/Ollama, OpenCode, Pi e playwright-core já usam distribuições npm flutuantes. O link de compatibilidade do ripgrep vendorizado pelo Gemini permanece. Antigravity agora instala no build em `/usr/local/bin` pelo instalador oficial com SHA512; Claude Code usa o instalador oficial stable e copia o binário nativo para lá. Ambos funcionam sem executável instalado na home. Overrides intencionais no PATH da home continuam possíveis. |
-| Scripts/consumidores | `just rebuild` agora usa `--no-cache --pull`; build normal continua com cache. `scripts/rebuild_all_templates` herda a receita, mas também chama setup (o setup remote-dev inicia SSH): foi inspecionado, não executado como se apenas construísse imagens. Setup, Compose e browser-fetch foram inspecionados e preservados, exceto os dois entrypoints dos CLIs nativos. Não há snapshot de extensão nem lockfile de dependências versionado no sannux. Extensões montadas, inbox e Daily separado não foram carregados nem modificados. |
+| Scripts/consumidores | `just rebuild` agora usa `--no-cache --pull`; build normal continua com cache. `scripts/rebuild_all_templates` herda a receita, mas também chama setup (o setup remote-dev inicia SSH): foi inspecionado, não executado como se apenas construísse imagens. Setup, Compose e browser-fetch foram inspecionados e preservados, exceto os dois entrypoints dos CLIs nativos. Não há snapshot de extensão nem lockfile de dependências versionado no sannux. Extensões montadas e consumidores externos não foram carregados nem modificados. |
 
 Versão da sintaxe Dockerfile, versões de schema/protocolo, exemplos de modelos,
 portas e UID/GID não foram tratados como pins. Pacotes Debian continuam limitados
@@ -76,8 +75,8 @@ aos repositórios da distribuição escolhida, não ao latest de cada upstream.
 ## Limites
 
 Sem build completo amd64, sem rebuild dos outros sete templates, sem execução
-credenciada de agente, launcher inbox/Daily, teste de extensão montada, scan de
+credenciada de agente, launcher de consumidor externo, teste de extensão montada, scan de
 modelo/API/mail/Queue, mudança de agendamento ou push de registry. Tags de imagens
 ativas e contêineres existentes não foram substituídos. Smoke da imagem não prova
-correção ponta a ponta do inbox ou Daily. Não foi observada incompatibilidade
+correção ponta a ponta dos fluxos externos. Não foi observada incompatibilidade
 bloqueante na cobertura testada; releases flutuantes futuras podem mudar isso.

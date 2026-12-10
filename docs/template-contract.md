@@ -136,7 +136,9 @@ Run this before finishing template or documentation changes:
 just check
 ```
 
-The check is structural. It verifies that contract files, required sections,
-and core Compose invariants exist. It intentionally does not verify
-user-specific values such as real paths, selected model names, provider URLs, or
-local folder names.
+The check is offline and structural. It guards the rules above that past
+incidents or the tool update policy rely on: host path bind guards and blank
+`.env.example` paths, loopback port defaults, explicit `COPY --chmod`,
+self-update and shadow-binary guards, and the tool update policy. It does not
+check prose or user-specific values such as real paths, selected model names,
+provider URLs, or local folder names.

@@ -153,6 +153,15 @@ class ToolUpdatePolicyTests(unittest.TestCase):
     def test_unrelated_mount_guard_still_rejects_unsafe_change(self) -> None:
         self.reject_change("templates/pi/compose.yml", "create_host_path: false",
                            "create_host_path: true", "create_host_path: false")
+        self.reject_change("templates/codex-ollama/compose.yml",
+                           "read_only: true\n        bind:\n          create_host_path: false\n",
+                           "read_only: true\n", "every bind mount needs create_host_path")
+
+    def test_host_paths_stay_blank_and_ports_stay_local(self) -> None:
+        self.reject_change("templates/pi/.env.example", "\nAGENT_HOME_PATH=\n",
+                           "\nAGENT_HOME_PATH=./home\n", "AGENT_HOME_PATH present")
+        self.reject_change("templates/remote-dev/.env.example", "\nSSH_BIND_ADDRESS=127.0.0.1",
+                           "\nSSH_BIND_ADDRESS=0.0.0.0", "must default to 127.0.0.1")
 
 
 if __name__ == "__main__":
