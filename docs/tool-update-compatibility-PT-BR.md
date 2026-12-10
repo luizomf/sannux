@@ -4,8 +4,7 @@ Mudança de política autorizada pelo dono: [sannux #28](https://github.com/luiz
 [English](tool-update-compatibility.md).
 
 Somente a base Debian fica fixada. Esta auditoria registra observações, não novas
-exigências de versão. Veja o [contrato](template-contract.md) e o
-[checklist de manutenção](../AGENTS.md#shared-runtime-maintenance-checklist).
+exigências de versão. Veja o [contrato](template-contract.md).
 
 > **Auditoria histórica (#28):** o RTK não é mais instalado em nenhum template
 > Sannux após a [#37](https://github.com/luizomf/sannux/issues/37). Instalação,

@@ -49,10 +49,11 @@ interactive runs or recreate the intended Compose services. Restarting an old
 container still uses its old image. Host OS updates do not patch container
 userland; updating the base does not guarantee that installed tools are CVE-free.
 
-**Maintaining images other runs depend on?** Rebuild a candidate, check it
-with `scripts/check-image-access <image>` (non-root, empty home, no network)
-and test the workflows that use it before replacing the running image. Image
-smoke tests do **not** validate those downstream workflows.
+**Maintaining images other runs depend on?** `just rebuild` overwrites
+`sannux/<template>:latest`. Build a candidate tag with `docker build` first,
+check it with `scripts/check-image-access <image>` (non-root, empty home, no
+network) and test the workflows that use it. Image smoke tests do **not**
+validate those downstream workflows.
 
 ## Vídeo (PT-BR 🇧🇷)
 

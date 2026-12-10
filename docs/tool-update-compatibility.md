@@ -4,8 +4,7 @@ Owner-authorized policy change: [sannux #28](https://github.com/luizomf/sannux/i
 [Português](tool-update-compatibility-PT-BR.md).
 
 Only the Debian base stays pinned. This audit records observations, not new
-version requirements. See the [contract](template-contract.md) and
-[maintenance checklist](../AGENTS.md#shared-runtime-maintenance-checklist).
+version requirements. See the [contract](template-contract.md).
 
 > **Historical audit (#28):** RTK is no longer installed in any Sannux template
 > following [#37](https://github.com/luizomf/sannux/issues/37). RTK installation,

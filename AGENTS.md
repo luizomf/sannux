@@ -26,10 +26,13 @@ files and shell scripts plain enough to audit by reading.
   Run it after any change to templates, scripts, the `justfile` or the
   contract. Each error names the file and what to fix.
 - `just config <template>` renders a template's Compose config.
-- After an image change: `just rebuild <template>`, then
-  `scripts/check-image-access <image>` (starts the image as its non-root user,
-  no network, empty home). Users may be running the current image, so test a
-  rebuilt candidate before replacing it.
+- After an image change, build a candidate tag first:
+  `docker build --pull --no-cache -t sannux/<template>:candidate templates/<template>`
+  (add the `USER_UID`/`USER_GID` build args your `.env` uses), then
+  `scripts/check-image-access sannux/<template>:candidate` (starts it as the
+  non-root user, no network, empty home). `just rebuild <template>` overwrites
+  `sannux/<template>:latest`, which scheduled runs may be using, so run it only
+  once the candidate passes.
 
 ## Host paths fail fast
 
@@ -71,7 +74,8 @@ container is within its reach.
 - `.env.example` holds only fake values; real `.env` files, tokens, agent homes
   and logs are never committed.
 
-`just check` enforces the mount, mode, self-update, port and pin rules.
+`just check` enforces the mount, mode, self-update and pin rules, and the
+loopback defaults in `.env.example`.
 
 ## Docs and delivery
 
