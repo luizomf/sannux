@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""Offline policy regressions through the contract checker's public --root CLI."""
+"""Offline regressions through the contract checker's public --root CLI.
 
+Each test feeds the checker a broken copy of the repo and asserts the specific
+error, so trimming a check makes its test fail instead of passing silently.
+"""
+
+import os
 import re
 import shutil
 import subprocess
@@ -13,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "scripts/check-doc-contract.py"
 
 
-class ToolUpdatePolicyTests(unittest.TestCase):
+class ContractCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="sannux-policy-test-")
         self.addCleanup(self.temp.cleanup)
@@ -36,15 +41,18 @@ class ToolUpdatePolicyTests(unittest.TestCase):
             capture_output=True, text=True, timeout=30,
         )
 
+    def assert_rejected(self, message: str) -> None:
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(message, result.stderr)
+
     def reject_change(self, relative: str, old: str, new: str, message: str) -> None:
         path = self.root / relative
         original = path.read_text()
         self.assertIn(old, original)
         path.write_text(original.replace(old, new))
         try:
-            result = self.check()
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn(message, result.stderr)
+            self.assert_rejected(message)
         finally:
             path.write_text(original)
 
@@ -163,6 +171,115 @@ class ToolUpdatePolicyTests(unittest.TestCase):
         self.reject_change("templates/remote-dev/.env.example", "\nSSH_BIND_ADDRESS=127.0.0.1",
                            "\nSSH_BIND_ADDRESS=0.0.0.0", "must default to 127.0.0.1")
 
+
+    # Compose isolation: ports, mounts and host access.
+
+    PORT_TEMPLATES = ["claude-code", "hermes", "remote-dev"]
+
+    def test_ports_stay_on_loopback(self) -> None:
+        for template in self.PORT_TEMPLATES:
+            relative = f"templates/{template}/compose.yml"
+            for new in ["${PORT_BIND_ADDRESS:-0.0.0.0}", "${PORT_BIND_ADDRESS}", ""]:
+                with self.subTest(template=template, change=new):
+                    self.reject_change(relative, "${PORT_BIND_ADDRESS:-127.0.0.1}:", new and new + ":",
+                                       "port must start with ${<NAME>_BIND_ADDRESS:-127.0.0.1}:")
+        self.reject_change("templates/remote-dev/compose.yml", "${SSH_BIND_ADDRESS:-127.0.0.1}",
+                           "${SSH_BIND_ADDRESS:-0.0.0.0}", "port must start with")
+        # A literal port inside an anchored list reached through `ports: *alias`.
+        self.reject_change("templates/claude-code/compose.yml",
+                           "'${PORT_BIND_ADDRESS:-127.0.0.1}:${HOST_PORT_3000:-3000}:3000'",
+                           "'3000:3000'", "port must start with")
+
+    def test_new_ports_must_be_loopback_block_lists(self) -> None:
+        for ports, message in [("    ports:\n      - '3000:3000'\n", "port must start with"),
+                               ("    ports: ['3000:3000']\n", "ports: must be a block list"),
+                               ("    ports: *undefined\n", "ports: must be a block list")]:
+            with self.subTest(ports=ports):
+                self.reject_change("templates/pi/compose.yml", "    volumes:\n",
+                                   ports + "    volumes:\n", message)
+
+    def test_bind_address_defaults_stay_in_env_example(self) -> None:
+        for template in self.PORT_TEMPLATES:
+            relative = f"templates/{template}/.env.example"
+            with self.subTest(template=template):
+                self.reject_change(relative, "\nPORT_BIND_ADDRESS=127.0.0.1\n", "\n",
+                                   "PORT_BIND_ADDRESS is used in compose.yml and needs")
+                self.reject_change(relative, "\nPORT_BIND_ADDRESS=127.0.0.1\n",
+                                   "\nPORT_BIND_ADDRESS=0.0.0.0\n", "must default to 127.0.0.1")
+        # The comment above it also says SSH_BIND_ADDRESS=127.0.0.1; it must not count.
+        self.reject_change("templates/remote-dev/.env.example", "\nSSH_BIND_ADDRESS=127.0.0.1\n",
+                           "\n", "SSH_BIND_ADDRESS is used in compose.yml and needs")
+
+    def test_only_guarded_long_syntax_bind_mounts(self) -> None:
+        for path in sorted((self.root / "templates").glob("*/compose.yml")):
+            relative = str(path.relative_to(self.root))
+            text = path.read_text()
+            dash = re.search(r"^( *)- type: bind\n", text, re.MULTILINE).group(0)
+            pad = dash[:dash.index("-")]
+            for extra, message in [
+                ("- /var/run/docker.sock:/var/run/docker.sock", "mount must be long-syntax"),
+                ("- ~/.ssh:/home/agent/.ssh", "mount must be long-syntax"),
+                ("- type: volume\n" + pad + "  source: data\n" + pad + "  target: /data",
+                 "mount must be long-syntax"),
+                ("- type: bind\n" + pad + "  source: ~/.ssh\n" + pad + "  target: /home/agent/.ssh\n"
+                 + pad + "  bind:\n" + pad + "    create_host_path: false",
+                 "bind mount source must be"),
+            ]:
+                with self.subTest(template=path.parent.name, extra=extra.splitlines()[0]):
+                    self.reject_change(relative, dash, pad + extra + "\n" + dash, message)
+        self.reject_change("templates/pi/compose.yml", "outside this repo}\n        target: /workspace",
+                           "outside this repo}/..\n        target: /workspace",
+                           "bind mount source must be")
+
+    def test_catalog_mount_stays_read_only(self) -> None:
+        self.reject_change("templates/codex-ollama/compose.yml", "        read_only: true\n", "",
+                           "extra mount must be read_only: true")
+        # The exception is for codex-ollama's catalog only.
+        self.reject_change("templates/codex-ollama/compose.yml",
+                           "${CODEX_MODEL_CATALOG_HOST_PATH:-./model_catalog.json}",
+                           "${CODEX_MODEL_CATALOG_HOST_PATH:-~/.codex}", "bind mount source must be")
+
+    def test_no_host_access_in_compose(self) -> None:
+        for template in ["pi", "claude-code", "hermes", "remote-dev"]:
+            relative = f"templates/{template}/compose.yml"
+            for line, message in [
+                ("privileged: true", "privileged is not allowed"),
+                ("cap_add: [SYS_ADMIN]", "cap_add is not allowed"),
+                ("devices: ['/dev/kvm:/dev/kvm']", "devices is not allowed"),
+                ("network_mode: host", "network_mode host namespace is not allowed"),
+                ("pid: host", "pid host namespace is not allowed"),
+                ("secrets: [host_key]", "secrets is not allowed"),
+                ("extends: {file: ../other/compose.yml, service: agent}",
+                 "extends is not allowed"),
+                ("environment: {DOCKER_HOST: unix:///var/run/docker.sock}",
+                 "docker.sock must not be reachable"),
+            ]:
+                with self.subTest(template=template, line=line):
+                    self.reject_change(relative, "    stdin_open: true\n",
+                                       f"    stdin_open: true\n    {line}\n", message)
+
+    # Host setup scripts.
+
+    def test_setup_scripts_reject_unsafe_paths(self) -> None:
+        for path in sorted((self.root / "templates").glob("*/setup-host.sh")):
+            relative = str(path.relative_to(self.root))
+            for key in ["WORKSPACE_PATH", "AGENT_HOME_PATH"]:
+                with self.subTest(template=path.parent.name, key=key):
+                    self.reject_change(relative, f"\nreject_unsafe_path {key} ", "\n# ",
+                                       f"must call reject_unsafe_path {key}")
+
+    def test_setup_scripts_stay_executable(self) -> None:
+        scripts = sorted((self.root / "templates").glob("*/setup-host.sh"))
+        self.assertEqual(len(scripts), 10)
+        for path in scripts:
+            mode = path.stat().st_mode
+            with self.subTest(template=path.parent.name):
+                os.chmod(path, 0o644)
+                try:
+                    self.assert_rejected(f"templates/{path.parent.name}/setup-host.sh: "
+                                         "setup script is not executable")
+                finally:
+                    os.chmod(path, mode)
 
 if __name__ == "__main__":
     unittest.main()

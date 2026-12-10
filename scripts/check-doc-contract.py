@@ -8,11 +8,87 @@ user-specific values such as model names, endpoints or real workspace paths.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Compose parsing without a YAML library: `ports:`/`volumes:` keys at any depth,
+# whose value is an indented block list or a *alias to an anchored one.
+LIST_KEY = re.compile(r"^\s*(ports|volumes):\s*(.*?)\s*$")
+ANCHOR = re.compile(r"^\s*[\w.-]+:\s*&([\w-]+)\s*$")
+LOOPBACK_PORT = re.compile(r"""^['"]?\$\{(\w+_BIND_ADDRESS):-127\.0\.0\.1\}:""")
+HOST_DIR_SOURCE = re.compile(r"^\$\{(?:WORKSPACE_PATH|AGENT_HOME_PATH):\?[^}]*\}$")
+# Narrow exception: codex-ollama mounts a model catalog file, read-only, that
+# defaults to the template's own copy. No other template mounts anything else.
+READ_ONLY_EXTRA_SOURCES = {
+    "codex-ollama": "${CODEX_MODEL_CATALOG_HOST_PATH:-./model_catalog.json}",
+}
+# Each of these hands the agent the host (or root on it), or brings in host
+# files or Compose config this checker does not see: an approvals-bypassed agent
+# must never get them by default.
+FORBIDDEN_COMPOSE = [
+    (r"^\s*(privileged|cap_add|devices|security_opt|volumes_from"
+     r"|secrets|configs|include|extends):",
+     "is not allowed in agent containers"),
+    (r"^\s*(network_mode|pid|ipc|userns_mode|uts):\s*['\"]?host\b",
+     "host namespace is not allowed in agent containers"),
+    (r"(docker\.sock)", "must not be reachable from agent containers"),
+]
+
+
+def code_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+
+
+def indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def nested_block(lines: list[str], start: int) -> list[str]:
+    """Lines under the key at lines[start]; a list may sit at the key's indent."""
+    body = []
+    for line in lines[start + 1:]:
+        if indent(line) < indent(lines[start]) or (
+                indent(line) == indent(lines[start]) and not line.lstrip().startswith("- ")):
+            break
+        body.append(line)
+    return body
+
+
+def list_items(body: list[str]) -> list[list[str]] | None:
+    """Split a block list into items (stripped lines), or None if it is not one."""
+    if not body or not body[0].lstrip().startswith("- "):
+        return None
+    items: list[list[str]] = []
+    for line in body:
+        if indent(line) == indent(body[0]) and line.lstrip().startswith("- "):
+            items.append([line.lstrip()[2:].strip()])
+        elif indent(line) > indent(body[0]):
+            items[-1].append(line.strip())
+        else:
+            return None
+    return items
+
+
+def compose_lists(lines: list[str]):
+    """Yield (key, items or None) for every ports:/volumes: list, aliases resolved."""
+    anchors = {m[1]: i for i, line in enumerate(lines) if (m := ANCHOR.match(line))}
+    for i, line in enumerate(lines):
+        match = LIST_KEY.match(line)
+        if not match:
+            continue
+        key, value = match.groups()
+        if value.startswith("*"):
+            start = anchors.get(value[1:])
+            yield key, None if start is None else list_items(nested_block(lines, start))
+        elif value == "" or value.startswith("&"):
+            yield key, list_items(nested_block(lines, i))
+        else:
+            yield key, None
 
 
 class ContractCheck:
@@ -63,18 +139,78 @@ class ContractCheck:
                     rf"source:\s*\n\s*\$\{{{key}:[\s\S]*?target:\s*{target}"
                     r"[\s\S]*?bind:\s*\n\s*create_host_path:\s*false",
                     f"{key} bind mount guarded by create_host_path: false")
-            if text.count("type: bind") != text.count("create_host_path: false"):
-                self.fail(relative, "every bind mount needs create_host_path: false")
 
             relative = f"templates/{template.name}/.env.example"
             text = self.read(relative)
             for key in ["WORKSPACE_PATH", "AGENT_HOME_PATH"]:
                 self.require_regex(relative, text, rf"^{key}=$",
                                    f"{key} present and intentionally blank")
-            # Published ports and SSH stay on loopback unless the user opts in.
-            for match in re.finditer(r"^(\w*_BIND_ADDRESS)=(.*)$", text, re.MULTILINE):
+
+    def check_compose_isolation(self) -> None:
+        # The agent runs with approvals bypassed: whatever Compose hands it is
+        # in reach. Ports and SSH stay on loopback unless the user opts in;
+        # mounts are only the two guarded host dirs (plus narrow read-only
+        # exceptions); nothing grants the host itself.
+        for template in self.templates():
+            relative = f"templates/{template.name}/compose.yml"
+            lines = code_lines(self.read(relative))
+            for key, items in compose_lists(lines):
+                if items is None:
+                    self.fail(relative, f"{key}: must be a block list (or an alias to one)")
+                    continue
+                for item in items:
+                    if key == "ports":
+                        self.check_port(relative, item)
+                    else:
+                        self.check_mount(relative, template.name, item)
+            for pattern, message in FORBIDDEN_COMPOSE:
+                for line in lines:
+                    if match := re.search(pattern, line):
+                        self.fail(relative, f"{match.group(1)} {message}: {line.strip()}")
+
+            env_relative = f"templates/{template.name}/.env.example"
+            env_text = self.read(env_relative)
+            for match in re.finditer(r"^(\w*_BIND_ADDRESS)=(.*)$", env_text, re.MULTILINE):
                 if match.group(2) != "127.0.0.1":
-                    self.fail(relative, f"{match.group(1)} must default to 127.0.0.1")
+                    self.fail(env_relative, f"{match.group(1)} must default to 127.0.0.1")
+            for name in sorted(set(re.findall(r"\$\{(\w+_BIND_ADDRESS)", "\n".join(lines)))):
+                if not re.search(rf"^{name}=127\.0\.0\.1$", env_text, re.MULTILINE):
+                    self.fail(env_relative, f"{name} is used in compose.yml and needs "
+                                            f"a {name}=127.0.0.1 line")
+
+    def check_port(self, relative: str, item: list[str]) -> None:
+        if len(item) != 1 or not LOOPBACK_PORT.match(item[0]):
+            self.fail(relative, "port must start with ${<NAME>_BIND_ADDRESS:-127.0.0.1}: "
+                                + " ".join(item))
+
+    def check_mount(self, relative: str, template: str, item: list[str]) -> None:
+        if item[0] != "type: bind":
+            self.fail(relative, "mount must be long-syntax `type: bind`: " + item[0])
+            return
+        match = re.search(r"^source:(.*?)^target:", "\n".join(item), re.MULTILINE | re.DOTALL)
+        source = " ".join(match.group(1).split()) if match else ""
+        if "create_host_path: false" not in item:
+            self.fail(relative, f"every bind mount needs create_host_path: false: {source}")
+        if HOST_DIR_SOURCE.match(source):
+            return
+        if source == READ_ONLY_EXTRA_SOURCES.get(template):
+            if "read_only: true" not in item:
+                self.fail(relative, f"extra mount must be read_only: true: {source}")
+            return
+        self.fail(relative, "bind mount source must be ${WORKSPACE_PATH:?...} or "
+                            f"${{AGENT_HOME_PATH:?...}}: {source or item}")
+
+    def check_setup_scripts(self) -> None:
+        # `just setup` runs setup-host.sh directly, and reject_unsafe_path keeps
+        # it from pointing the agent at /, the real home or this checkout.
+        for template in self.templates():
+            relative = f"templates/{template.name}/setup-host.sh"
+            text = self.read(relative)
+            if text and not os.access(self.root / relative, os.X_OK):
+                self.fail(relative, "setup script is not executable")
+            for key in ["WORKSPACE_PATH", "AGENT_HOME_PATH"]:
+                if not re.search(rf"^reject_unsafe_path {key} ", text, re.MULTILINE):
+                    self.fail(relative, f"setup script must call reject_unsafe_path {key}")
 
     def check_copy_file_modes(self) -> None:
         # PR #42: plain COPY keeps the build context's modes; a 0700 checkout
@@ -164,13 +300,15 @@ class ContractCheck:
 
     def run(self) -> int:
         self.check_host_paths()
+        self.check_compose_isolation()
+        self.check_setup_scripts()
         self.check_copy_file_modes()
         self.check_self_update_guards()
         self.check_tool_update_policy()
 
         if self.errors:
             print("sannux contract check failed:", file=sys.stderr)
-            for error in self.errors:
+            for error in dict.fromkeys(self.errors):
                 print(f"- {error}", file=sys.stderr)
             return 1
 

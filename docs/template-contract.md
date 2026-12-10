@@ -43,6 +43,13 @@ Templates must keep these defaults unless the exception is documented:
 - Mount `AGENT_HOME_PATH` at `/home/agent`.
 - Use `bind.create_host_path: false` for required host bind mounts declared in
   Compose.
+- Publish ports only as `${<NAME>_BIND_ADDRESS:-127.0.0.1}:...`, with
+  `<NAME>_BIND_ADDRESS=127.0.0.1` in `.env.example`.
+- Mount nothing else from the host, except a read-only template file such as
+  codex-ollama's model catalog. No `privileged`, added capabilities, devices,
+  host namespaces or Docker socket.
+- Ship an executable `setup-host.sh` that rejects unsafe host paths (the real
+  home, `/`, the template or repo checkout) through `reject_unsafe_path`.
 - Keep `.env.example` safe: no secrets, no real credentials, and no
   user-specific host paths.
 - Keep template docs in sync with root docs when user-facing behavior changes.
@@ -138,7 +145,11 @@ just check
 
 The check is offline and structural. It guards the rules above that past
 incidents or the tool update policy rely on: host path bind guards and blank
-`.env.example` paths, loopback port defaults, explicit `COPY --chmod`,
-self-update and shadow-binary guards, and the tool update policy. It does not
+`.env.example` paths, loopback ports in Compose and `.env.example`, no other
+mounts and no `privileged`, capabilities, devices, host namespaces, Docker
+socket, secrets, configs or included files in `compose.yml`, `setup-host.sh`
+path guards and executable bit, explicit `COPY --chmod`, self-update and
+shadow-binary guards, and the tool update policy. Each guard has a regression
+test in `scripts/test-doc-contract.py` that feeds it a broken copy. It does not
 check prose or user-specific values such as real paths, selected model names,
 provider URLs, or local folder names.
