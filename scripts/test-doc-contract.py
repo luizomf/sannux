@@ -127,6 +127,12 @@ class ContractCheckTests(unittest.TestCase):
                 with self.subTest(template=template, change=new):
                     self.reject_change(relative, old, new, f"~/.local/bin/{tool} shadows")
 
+    def test_browser_fetch_copies_stay_identical(self) -> None:
+        relative = "templates/codex-ollama/browser-fetch/browser-fetch.mjs"
+        path = self.root / relative
+        path.write_text(path.read_text() + "// drift\n")
+        self.assert_rejected("differs from templates/")
+
     def test_codex_floats_without_losing_cli_checks(self) -> None:
         for template in ["pi", "codex", "codex-ollama", "remote-dev"]:
             relative = f"templates/{template}/Dockerfile"

@@ -298,6 +298,20 @@ class ContractCheck:
                            self.read("templates/hermes/Dockerfile"),
                            ["--locked", "npm ci --no-audit --no-fund"])
 
+    def check_shared_file_copies(self) -> None:
+        # PR #18: each template is its own build context, so a shared helper is
+        # copied into every template that ships it, and the copies drifted once.
+        name = "browser-fetch/browser-fetch.mjs"
+        copies = sorted(t for t in self.templates() if (t / name).is_file())
+        if len(copies) < 2:
+            return
+        reference = copies[0]
+        for template in copies[1:]:
+            if (template / name).read_bytes() != (reference / name).read_bytes():
+                self.fail(f"templates/{template.name}/{name}",
+                          f"differs from templates/{reference.name}/{name}; "
+                          "edit one copy, then copy it over the others")
+
     def run(self) -> int:
         self.check_host_paths()
         self.check_compose_isolation()
@@ -305,6 +319,7 @@ class ContractCheck:
         self.check_copy_file_modes()
         self.check_self_update_guards()
         self.check_tool_update_policy()
+        self.check_shared_file_copies()
 
         if self.errors:
             print("sannux contract check failed:", file=sys.stderr)
