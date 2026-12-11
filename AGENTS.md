@@ -81,7 +81,9 @@ on `${<NAME>_BIND_ADDRESS:-127.0.0.1}` with a matching loopback line in
 `privileged`, added capabilities, devices, `security_opt`, host namespaces,
 Docker socket, `secrets`/`configs` or `include`/`extends`; executable
 `setup-host.sh` scripts that call `reject_unsafe_path`; `COPY --chmod`; the
-self-update guards; and the pin policy. Each check has a test that feeds it a
+self-update guards; the pin policy; and identical `browser-fetch.mjs` copies
+(each template is its own build context, so a shared helper is copied, #18).
+Each check has a test that feeds it a
 broken copy of the repo, so keep one per check.
 
 ## Docs and delivery

@@ -149,7 +149,8 @@ incidents or the tool update policy rely on: host path bind guards and blank
 mounts and no `privileged`, capabilities, devices, host namespaces, Docker
 socket, secrets, configs or included files in `compose.yml`, `setup-host.sh`
 path guards and executable bit, explicit `COPY --chmod`, self-update and
-shadow-binary guards, and the tool update policy. Each guard has a regression
+shadow-binary guards, the tool update policy, and identical copies of
+`browser-fetch.mjs` in every template that ships it. Each guard has a regression
 test in `scripts/test-doc-contract.py` that feeds it a broken copy. It does not
 check prose or user-specific values such as real paths, selected model names,
 provider URLs, or local folder names.
