@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Offline image check: the image's default (non-root) user can start the real
 # entrypoint and use image-installed files, whatever the build context's file
-# modes were. A Hermes image must also run a real command and serve its
+# modes were. A startup step that an entrypoint only warns about ("sannux: ...
+# failed") fails the check. A Hermes image must also run a real command and serve its
 # dashboard: `hermes --version` passes on installs where all else crashes (#52).
 # No .env, credentials, network or host mounts are used.
 set -euo pipefail
@@ -18,8 +19,17 @@ run=(docker run --rm -i --pull=never --network none --init
     --tmpfs /home/agent:mode=1777 --tmpfs /tmp:mode=1777)
 
 # Real ENTRYPOINT through tini as the image's default user, like Compose runs.
-if ! "${run[@]}" "$image" "$@" </dev/null; then
-    echo "FAIL: $image entrypoint did not start as the default user" >&2
+# An entrypoint keeps going when one of its steps breaks, so read its warnings too.
+start() {
+    local errors status=0
+    { errors="$("${run[@]}" "$image" "$@" 2>&1 >&3 </dev/null)" || status=$?; } 3>&1
+    [[ -z "$errors" ]] || printf '%s\n' "$errors" >&2
+    [[ "$status" -eq 0 ]] || return "$status"
+    ! grep -qE 'sannux: .* failed' <<<"$errors"
+}
+
+if ! start "$@"; then
+    echo "FAIL: $image entrypoint did not start cleanly as the default user" >&2
     exit 1
 fi
 
@@ -48,7 +58,7 @@ echo "OK: entrypoint and image files usable by $(id -un) (uid $(id -u))"
 SH
 
 if "${run[@]}" --entrypoint /bin/sh "$image" -c 'command -v hermes' >/dev/null </dev/null; then
-    if ! "${run[@]}" "$image" status >/dev/null </dev/null; then
+    if ! start status >/dev/null; then
         echo "FAIL: hermes status failed; --version alone does not prove the install" >&2
         exit 1
     fi

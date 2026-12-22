@@ -5,7 +5,9 @@ An image has no release cooldown, so Hermes' base image and Pi's uv are pinned
 by tag and digest (#50, #52), and a pin nobody moves misses security fixes. This
 edits only the pinned line in each Dockerfile: read the diff, rebuild, commit.
 A release's age counts from the later of its GitHub publication and its last push
-to Docker Hub, and a pin never moves to an older version.
+to Docker Hub, and a pin never moves to an older version. The same tag with a new
+digest is refused: that is how a taken-over registry account would look, so a
+person decides. On any error nothing is written.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -55,7 +58,13 @@ def newest(github: str, hub: str, now: datetime) -> tuple[str, str]:
     for release in sorted(releases, key=lambda r: version(r["tag_name"]), reverse=True):
         if age(release["published_at"], now) < MIN_AGE:
             continue
-        image = fetch(f"https://hub.docker.com/v2/repositories/{hub}/tags/{release['tag_name']}")
+        try:
+            image = fetch(f"https://hub.docker.com/v2/repositories/{hub}/tags/{release['tag_name']}")
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            print(f"{hub}:{release['tag_name']}: released without an image, skipped")
+            continue
         if age(image["tag_last_pushed"], now) < MIN_AGE:
             continue
         if not re.fullmatch(r"sha256:[a-f0-9]{64}", image["digest"]):
@@ -64,8 +73,16 @@ def newest(github: str, hub: str, now: datetime) -> tuple[str, str]:
     raise ValueError(f"{github}: no stable release is at least {MIN_AGE.days} days old")
 
 
-def bump(root: Path, now: datetime) -> None:
-    for relative, image, github, hub in PINS:
+def bump(root: Path, now: datetime, only: list[str] | None = None) -> None:
+    names = [Path(pin[0]).parent.name for pin in PINS]
+    for name in only or []:
+        if name not in names:
+            raise ValueError(f"{name}: no pinned image; choose from {', '.join(names)}")
+    # Resolve every pin before writing any, so a failure leaves all files alone.
+    changes = []
+    for (relative, image, github, hub), name in zip(PINS, names):
+        if only and name not in only:
+            continue
         path = root / relative
         text = path.read_text(encoding="utf-8")
         pins = re.findall(rf"{re.escape(image)}:({VERSION})@(sha256:[a-f0-9]{{64}})", text)
@@ -78,10 +95,18 @@ def bump(root: Path, now: datetime) -> None:
         elif (old_tag, old_digest) == (tag, digest):
             print(f"{image}: already at {tag}, the newest release at least "
                   f"{MIN_AGE.days} days old")
+        elif version(old_tag) == version(tag):
+            raise ValueError(f"{image}: {tag} now has another digest ({digest}, pinned "
+                             f"{old_digest}); a release should not change, so find out "
+                             "why before moving the pin by hand")
         else:
-            path.write_text(text.replace(f"{image}:{old_tag}@{old_digest}",
-                                         f"{image}:{tag}@{digest}"), encoding="utf-8")
-            print(f"{image}: {old_tag} -> {tag} in {relative}; rebuild the template to use it")
+            changes.append((path, text.replace(f"{image}:{old_tag}@{old_digest}",
+                                               f"{image}:{tag}@{digest}"),
+                            f"{image}: {old_tag} -> {tag} in {relative}; "
+                            "rebuild the template to use it"))
+    for path, text, message in changes:
+        path.write_text(text, encoding="utf-8")
+        print(message)
 
 
 def main() -> int:
@@ -89,8 +114,11 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=ROOT,
                         help="repository root (defaults to this checkout)")
+    parser.add_argument("template", nargs="*",
+                        help="only these templates' pins (default: all)")
+    args = parser.parse_args()
     try:
-        bump(parser.parse_args().root, datetime.now(timezone.utc))
+        bump(args.root, datetime.now(timezone.utc), args.template)
     except (OSError, ValueError, KeyError) as error:
         print(f"bump-pins: {error}", file=sys.stderr)
         return 1

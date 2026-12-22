@@ -63,9 +63,10 @@ only (ARG, not ENV), and a release younger than that pinned explicitly fails
 with `ETARGET`. An image can't take a cooldown, so Hermes' base and Pi's
 `COPY --from` uv are pinned by tag and index digest to a release at least 7 days
 old. `just bump` (`scripts/bump-pins`) moves both to the newest such release and
-says when they are already there; after a bump, build and check a candidate, then
-open a PR. No template resolves Python packages at build, so none sets
-`UV_EXCLUDE_NEWER`.
+says when they are already there (`just bump pi` moves one). It refuses a new
+digest for the same tag; find out why before moving that pin by hand. After a
+bump, build and check a candidate, then open a PR. No template resolves Python
+packages at build, so none sets `UV_EXCLUDE_NEWER`.
 
 ## Container security
 
