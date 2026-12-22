@@ -540,7 +540,8 @@ rebuild. It also moves Pi's uv pin. If you copied only this folder, get a newer
 copy of the `FROM` line from the sannux repo.
 
 A rebuild without a bump keeps the same Hermes and still brings Debian's security
-fixes. Restart the containers afterwards; the first start updates the agent home.
+fixes. Restart the containers afterwards; the first start updates the agent home
+and can take a minute or two if it has to renew optional dependencies.
 
 Use `just rebuild hermes` at the repo root or
 `docker compose build --no-cache --pull` in this folder. Ordinary cached builds

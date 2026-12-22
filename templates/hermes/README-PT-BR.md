@@ -550,7 +550,8 @@ rebuild. Ele também move o pin do uv no Pi. Se você copiou só esta pasta, peg
 uma cópia mais nova da linha `FROM` no repositório sannux.
 
 Um rebuild sem bump mantém o mesmo Hermes e ainda traz as correções de segurança
-do Debian. Reinicie os contêineres depois; o primeiro start atualiza a agent home.
+do Debian. Reinicie os contêineres depois; o primeiro start atualiza a agent home
+e pode levar um ou dois minutos se precisar renovar dependências opcionais.
 
 Use `just rebuild hermes` na raiz ou `docker compose build --no-cache --pull`
 nesta pasta. Builds comuns com cache podem reutilizar pacotes Debian antigos. Não
