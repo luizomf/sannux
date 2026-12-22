@@ -75,6 +75,8 @@ class ContractCheckTests(unittest.TestCase):
                 ("setup_lts.x", "setup_24.x", "tool update policy"),
                 ("npm@latest", "npm@12.0.2", "tool update policy"),
             ]:
+                if path.parent.name == "hermes" and old != "ENV DEBIAN_FRONTEND":
+                    continue  # Node and npm come from the Hermes image.
                 with self.subTest(template=path.parent.name, change=new):
                     self.reject_change(relative, old, new, message)
 
@@ -98,7 +100,7 @@ class ContractCheckTests(unittest.TestCase):
                 self.reject_change(relative, "ENV DEBIAN_FRONTEND",
                                    "COPY entrypoint.sh /entrypoint.sh\nENV DEBIAN_FRONTEND",
                                    "needs an explicit --chmod")
-        for template in ["agy", "claude-code", "codex-ollama", "pi", "remote-dev"]:
+        for template in ["agy", "claude-code", "codex-ollama", "hermes", "pi", "remote-dev"]:
             relative = f"templates/{template}/Dockerfile"
             text = (self.root / relative).read_text()
             old = next(line for line in text.splitlines()
@@ -189,15 +191,13 @@ class ContractCheckTests(unittest.TestCase):
         for path in sorted((self.root / "templates").glob("*/Dockerfile")):
             relative = str(path.relative_to(self.root))
             text = path.read_text()
-            first_npm = text[text.index("npm install --global"):]
-            moved = text.replace(cooldown, "").replace(first_npm, first_npm.replace(
-                "\n", "\n" + cooldown, 1), 1)
+            moved = text.replace(cooldown, "").replace("\nUSER ", "\n" + cooldown + "USER ", 1)
             for message, change in [
                 ("missing npm release cooldown", lambda t: t.replace(cooldown, "")),
                 ("missing npm release cooldown", lambda t: t.replace(cooldown, cooldown.replace("7", "0"))),
                 ("must be the first instruction after FROM", lambda t: moved),
                 ("must be the first instruction after FROM", lambda t: t.replace(
-                    cooldown, "").replace("FROM debian:", cooldown + "FROM debian:")),
+                    cooldown, "").replace("\nFROM ", "\n" + cooldown + "FROM ", 1)),
                 ("must be the first instruction after FROM", lambda t: t.replace(
                     cooldown, "RUN npx -y cowsay hi\n" + cooldown)),
                 ("use exactly one FROM", lambda t: t.replace(
@@ -205,7 +205,7 @@ class ContractCheckTests(unittest.TestCase):
                 ("release cooldown is set only by", lambda t: t.replace(
                     "ENV DEBIAN_FRONTEND", "ENV NPM_CONFIG_MIN_RELEASE_AGE=0\nENV DEBIAN_FRONTEND")),
                 ("release cooldown is set only by", lambda t: t.replace(
-                    "npm install --global", "npm install --min-release-age=0 --global")),
+                    "\nUSER ", "\nRUN npm install --min-release-age=0 -g x\nUSER ", 1)),
             ]:
                 with self.subTest(template=path.parent.name, message=message):
                     path.write_text(change(text))
@@ -221,10 +221,28 @@ class ContractCheckTests(unittest.TestCase):
                                    "build " + ("--pull" if flag == "--no-cache" else "--no-cache"),
                                    "uncached rebuild")
 
-    def test_upstream_hermes_locks_remain_required(self) -> None:
-        for old in ["--locked", "npm ci --no-audit --no-fund"]:
-            with self.subTest(old=old):
-                self.reject_change("templates/hermes/Dockerfile", old, "", old)
+    def test_hermes_base_stays_the_pinned_official_image(self) -> None:
+        path = "templates/hermes/Dockerfile"
+        pin = re.search(r"^FROM (nousresearch/hermes-agent:v\S+?)(@sha256:\S+)$",
+                        (self.root / path).read_text(), re.MULTILINE)
+        image, digest = pin.groups()
+        for new in [image, "nousresearch/hermes-agent:latest" + digest,
+                    image.replace("nousresearch", "someone") + digest]:
+            with self.subTest(base=new):
+                self.reject_change(path, image + digest, new, "missing digest-pinned base image")
+        # The exception is for Hermes only.
+        text = (self.root / "templates/pi/Dockerfile").read_text()
+        debian = re.search(r"^FROM (debian:\S+)$", text, re.MULTILINE).group(1)
+        self.reject_change("templates/pi/Dockerfile", debian, image + digest,
+                           "missing digest-pinned base image")
+
+    def test_hermes_dashboard_password_is_never_a_default(self) -> None:
+        self.reject_change("templates/hermes/.env.example",
+                           "\nHERMES_DASHBOARD_BASIC_AUTH_PASSWORD=\n",
+                           "\nHERMES_DASHBOARD_BASIC_AUTH_PASSWORD=admin\n",
+                           "blank HERMES_DASHBOARD_BASIC_AUTH_PASSWORD")
+        self.reject_change("templates/hermes/setup-host.sh", "/dev/urandom", "/dev/zero",
+                           "random dashboard password")
 
     def test_unrelated_mount_guard_still_rejects_unsafe_change(self) -> None:
         self.reject_change("templates/pi/compose.yml", "create_host_path: false",

@@ -18,7 +18,7 @@ files and shell scripts plain enough to audit by reading.
 - `docs/template-contract.md`: the contract every template follows (concepts,
   mounts, run modes, tool update policy). Read it before changing a template.
 - `scripts/`: `check-doc-contract.py` and its regression tests,
-  `check-image-access` for built images.
+  `check-image-access` for built images, `bump-pins` for the pinned images.
 
 ## Checking a change
 
@@ -30,7 +30,8 @@ files and shell scripts plain enough to audit by reading.
   `docker build --pull --no-cache -t sannux/<template>:candidate templates/<template>`
   (add the `USER_UID`/`USER_GID` build args your `.env` uses), then
   `scripts/check-image-access sannux/<template>:candidate` (starts it as the
-  non-root user, no network, empty home). `just rebuild <template>` overwrites
+  non-root user, no network, empty home; for Hermes it also runs a real command
+  and opens the dashboard). `just rebuild <template>` overwrites
   `sannux/<template>:latest`, which scheduled runs may be using, so run it only
   once the candidate passes.
 
@@ -44,26 +45,27 @@ home. `just` recipes check the paths before running Compose.
 
 ## Tool update policy
 
-Only the Debian base image is pinned, by digest, plus Pi's uv image (#50, see
-below). Installed tools follow upstream stable/latest channels (Node: current
+Only base images are pinned, by digest: Debian, and Hermes' official image for
+`hermes` (#52), plus Pi's uv image (#50, see below). Installed tools follow upstream stable/latest channels (Node: current
 LTS) and resolve again on `just rebuild` (`--no-cache --pull`); every
 Dockerfile runs
 `apt-get upgrade` so rebuilds pick up Debian security fixes. This trades
 reproducibility for fresh tools and is the owner's decision (#29): adding a
 tool version, major, tag, commit or digest pin needs owner approval, even to
 work around a compatibility regression. Report the breakage in an issue
-instead. Upstream-owned locks (Hermes' `uv sync --locked`, `npm ci`) are not
-sannux pins; keep consuming them as they are.
+instead. Upstream-owned locks are not sannux pins; keep consuming them as they
+are.
 
 Builds apply a 7-day release cooldown (#50): every Dockerfile sets
 `ARG NPM_CONFIG_MIN_RELEASE_AGE=7` after `FROM`, before any npm install, so
 `@latest` resolves to the newest release at least 7 days old. It is build time
 only (ARG, not ENV), and a release younger than that pinned explicitly fails
-with `ETARGET`. Pi's `COPY --from` uv image can't take a cooldown, so it is
-pinned by tag and index digest to a release at least 7 days old; bump it by
-hand with the same rule. There is no `UV_EXCLUDE_NEWER`: only Hermes resolves
-Python packages at build, with upstream's own uv and `exclude-newer`, and the
-variable would override them and break its `--locked` sync.
+with `ETARGET`. An image can't take a cooldown, so Hermes' base and Pi's
+`COPY --from` uv are pinned by tag and index digest to a release at least 7 days
+old. `just bump` (`scripts/bump-pins`) moves both to the newest such release and
+says when they are already there; after a bump, build and check a candidate, then
+open a PR. No template resolves Python packages at build, so none sets
+`UV_EXCLUDE_NEWER`.
 
 ## Container security
 
@@ -92,7 +94,7 @@ on `${<NAME>_BIND_ADDRESS:-127.0.0.1}` with a matching loopback line in
 `privileged`, added capabilities, devices, `security_opt`, host namespaces,
 Docker socket, `secrets`/`configs` or `include`/`extends`; executable
 `setup-host.sh` scripts that call `reject_unsafe_path`; `COPY --chmod`; the
-self-update guards; the pin policy; the npm release cooldown; and identical `browser-fetch.mjs` copies
+self-update guards; the pin policy; a blank Hermes dashboard password; the npm release cooldown; and identical `browser-fetch.mjs` copies
 (each template is its own build context, so a shared helper is copied, #18).
 Each check has a test that feeds it a
 broken copy of the repo, so keep one per check.

@@ -1,125 +1,67 @@
 # syntax=docker/dockerfile:1
 #
-# templates/hermes — Hermes Agent (NousResearch) in a Debian-slim sandbox.
+# templates/hermes — Hermes Agent (NousResearch) in a non-root sandbox.
 #
-# Why debian:trixie-slim pinned by digest:
-#   glibc compatibility for every prebuilt binary the agent might pull in
-#   (Node native addons, Python wheels, Rust binaries). Alpine + musl
-#   would be smaller but breaks too many native deps for an "it just works"
-#   template.
+# Why upstream's official image instead of our own Debian base (#52):
+#   Hermes' installer now downloads its own Python, Node and Chromium into the
+#   installing user's home, which a non-root agent user cannot use from a shared
+#   image. The official image (Debian 13, amd64 and arm64) already has all of it
+#   under /opt/hermes, root-owned and readable by everyone.
+#
+# Why it is pinned by tag and digest:
+#   An image has no release cooldown, so the pin names a release at least 7 days
+#   old. A pin that nobody moves goes stale: `scripts/bump-pins` (or `just bump`)
+#   in the sannux repo moves this line to the newest release that old.
 #
 # Why a non-root user with build-arg UID/GID:
 #   Files written to bind-mounted volumes inherit the in-container user's
 #   UID. Aligning it to the host user keeps those files editable without
 #   sudo. On macOS this is largely cosmetic (Docker Desktop translates),
-#   on Linux it matters.
-#
-# Why this image is heavier than the other templates:
-#   Hermes is not a single npm package — it's a Python codebase with
-#   sizeable optional extras (browser automation, voice, transcription,
-#   messaging gateways). Expect a multi-gigabyte image. If you need a leaner
-#   build, edit the install command below to skip extras you don't use.
+#   on Linux it matters. Upstream's image starts as root and drops to its own
+#   user; this one never runs as root.
 
-FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+FROM nousresearch/hermes-agent:v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
 
 # Release cooldown: npm installs resolve only versions published at least 7
 # days ago, so a hijacked release is usually pulled before a rebuild picks it
-# up. Build time only (ARG, not ENV): the agent's own npm runs are unchanged.
-# Locked installs keep their versions; an explicit pin younger than 7 days
-# fails with ETARGET. `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it.
+# up. Nothing below uses npm yet; this covers the CLIs you add. Build time only
+# (ARG, not ENV): the agent's own npm runs are unchanged. An explicit pin
+# younger than 7 days fails with ETARGET. `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it.
 ARG NPM_CONFIG_MIN_RELEASE_AGE=7
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
-    LC_ALL=C.UTF-8 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    LC_ALL=C.UTF-8
 
 # Upgrade inherited base packages too: each rebuild carries Debian's security
 # fixes within the pinned distribution, not only the packages named below.
+# Python, Node, npm, ripgrep, ffmpeg and Chromium come from the Hermes image.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl wget gnupg tmux gnupg \
+        ca-certificates curl wget gnupg tmux \
         build-essential git git-lfs openssh-client \
-        ripgrep fd-find jq fzf bat tree less tar gzip \
-        inetutils-traceroute inetutils-ping iproute2 \
+        fd-find jq fzf bat tree less tar gzip \
+        inetutils-traceroute iputils-ping iproute2 \
         zip unzip xz-utils zstd file lsof make psmisc \
         python3 python3-pip python3-dev python3-venv pipx \
-        build-essential pkg-config cmake ninja-build \
-        procps vim nano gh ffmpeg imagemagick pandoc \
+        pkg-config cmake ninja-build \
+        procps vim nano gh imagemagick pandoc \
         fontconfig fonts-dejavu-core fonts-noto-color-emoji \
-        chromium bubblewrap rsync socat bc \
+        bubblewrap rsync socat bc \
     && ln -sf "$(which fdfind)" /usr/local/bin/fd \
     && ln -sf "$(which batcat)" /usr/local/bin/bat \
+    && ln -s "$(cat /etc/hermes/chromium-executable-path)" /usr/local/bin/chromium \
     && git lfs install --system \
     && rm -rf /var/lib/apt/lists/*
-
-# Follow NodeSource's current LTS channel and npm's latest release.
-# Fail rather than silently install npm on an unsupported Node engine.
-RUN curl -fsSL https://deb.nodesource.com/setup_lts.x -o /tmp/nodesource.sh \
-    && bash /tmp/nodesource.sh \
-    && rm /tmp/nodesource.sh \
-    && apt-get install -y --no-install-recommends nodejs \
-    && npm install --global --engine-strict npm@latest \
-    && node --version && npm --version \
-    && npm cache clean --force \
-    && rm -rf /var/lib/apt/lists/*
-
-# Hermes install. Run as root so the installer auto-detects the FHS layout
-# and drops the code in /usr/local/lib/hermes-agent + the binary symlink
-# in /usr/local/bin/hermes. That keeps the install OUT of any directory we
-# later bind-mount over /home/agent at runtime.
-#
-# Flags:
-#   --skip-setup  defers the interactive `hermes setup` wizard to first
-#                 run inside the container (where it can prompt the user
-#                 and write to the persisted AGENT_HOME_PATH mount).
-#
-# The installer takes care of uv + Python 3.11 + the curated [all] extras.
-# Upstream [all] intentionally excludes messaging adapters, so this template
-# adds [messaging] explicitly because gateway is a first-class service here.
-# The web dashboard also needs its React/Vite frontend built into
-# hermes_cli/web_dist so dashboard runs can use --skip-build in containers.
-# Expect this layer to take a while and to produce most of the image's size.
-# The npm cooldown above reaches npm commands here, not the upstream
-# installer's own downloads. Its Python side keeps upstream's pinned uv and
-# `exclude-newer`; no UV_EXCLUDE_NEWER here, since an environment value
-# overrides the project's and breaks `--locked`.
-RUN set -eux; \
-    git clone --depth 1 --branch main \
-        https://github.com/NousResearch/hermes-agent.git \
-        /tmp/hermes-agent-src; \
-    bash /tmp/hermes-agent-src/scripts/install.sh --skip-setup; \
-    rm -rf /tmp/hermes-agent-src; \
-    cd /usr/local/lib/hermes-agent; \
-    UV_PROJECT_ENVIRONMENT=/usr/local/lib/hermes-agent/venv \
-        /root/.hermes/bin/uv sync --extra all --extra messaging --locked; \
-    export PATH="/root/.hermes/node/bin:/usr/local/share/uv/bin:${PATH}"; \
-    cd /usr/local/lib/hermes-agent/web; \
-    npm ci --no-audit --no-fund; \
-    npm run build; \
-    rm -rf node_modules /root/.npm; \
-    test -x /usr/local/bin/hermes; \
-    test -x /usr/local/lib/hermes-agent/venv/bin/hermes; \
-    /usr/local/lib/hermes-agent/venv/bin/python -c 'import telegram'; \
-    test -f /usr/local/lib/hermes-agent/hermes_cli/web_dist/index.html
-
-# Make Hermes' managed Python visible to the non-root agent user. The venv stays
-# owned by root; users should rebuild the image for dependency changes.
-ENV PATH=/usr/local/lib/hermes-agent/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/games:/usr/games
-RUN printf '%s\n' \
-        '#!/usr/bin/env sh' \
-        'exec /usr/local/lib/hermes-agent/venv/bin/python "$@"' \
-        > /usr/local/bin/python \
-    && chmod 0755 /usr/local/bin/python
 
 # Optional local extension point:
 # Add delegate CLIs that Hermes should call from inside the container here
 # (Codex, Claude Code, Gemini, Pi, opencode, or private tools). Keep installs
 # in the image, follow upstream stable/latest channels, and verify each CLI with a
 # `--version` or smoke-test command during the build instead of relying on
-# interactive runtime installs.
+# interactive runtime installs. The Hermes image keeps npm's global folder off
+# PATH, so npm CLIs need `npm install --global --prefix /usr/local <package>`.
 
 # Non-root user. UID/GID come as build args and default to 1000:1000. Some
 # host GIDs, such as macOS `20`, already exist in Debian, so reuse existing
@@ -136,11 +78,16 @@ RUN set -eux; \
     useradd --uid "${USER_UID}" --gid "${AGENT_GROUP}" \
         --create-home --shell /bin/bash agent
 
-# Move HERMES_HOME (auth, config, sessions, logs) into the agent's home
-# directory so it lands inside the AGENT_HOME_PATH bind mount at runtime. Without
-# this, Hermes would default to /root/.hermes — which we cannot reach as
-# the agent user.
-ENV HERMES_HOME=/home/agent/.hermes
+# HERMES_HOME (auth, config, sessions, logs) goes into the agent's home, so it
+# lands inside the AGENT_HOME_PATH bind mount. Upstream's /opt/data stays unused.
+# HERMES_WRITE_SAFE_ROOT is upstream's "write only under /opt/data" rule, which
+# would stop Hermes' file tools from editing /workspace; the container is the
+# boundary here, so it is empty.
+ENV HERMES_HOME=/home/agent/.hermes \
+    HERMES_WRITE_SAFE_ROOT= \
+    XDG_RUNTIME_DIR=/tmp
+
+COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 
 USER agent
 WORKDIR /workspace
@@ -152,4 +99,4 @@ WORKDIR /workspace
 #   docker compose run --rm agent setup       -> hermes setup (first-run wizard)
 # For an interactive shell, override the entrypoint:
 #   docker compose run --rm --entrypoint bash agent
-ENTRYPOINT ["hermes"]
+ENTRYPOINT ["/entrypoint.sh"]

@@ -56,7 +56,9 @@ Templates must keep these defaults unless the exception is documented:
 
 ## Tool Update Policy
 
-Only the Debian base image is pinned, plus Pi's uv image (below).
+Only base images are pinned: Debian, and Hermes' official image for `hermes`,
+whose installer no longer works for a non-root user (#52). Pi's uv image is
+pinned too (below).
 Repository-controlled installed tools follow upstream stable/latest
 distribution channels; Node.js follows current LTS, not a numeric major. This
 includes npm and Codex. New tool version, major, tag, commit or digest pins
@@ -71,14 +73,13 @@ npm then resolves `@latest` and ranges to the newest version at least 7 days
 old, and an explicit pin younger than that fails with `ETARGET`. Locked
 installs (`npm ci`) keep their locked versions. It is an ARG, not an ENV, so it
 covers the build only; `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it for
-an urgent fix. An image stage taken with `COPY --from` can't apply a cooldown,
-so Pi's uv image is pinned by tag and multi-arch index digest to a release at
-least 7 days old; bump it by hand under the same rule. Templates set no
-`UV_EXCLUDE_NEWER`: only Hermes resolves Python packages at build, under
-upstream's own pinned uv and `exclude-newer`, and the variable would override
-that and break its `--locked` sync. Vendor installers (NodeSource, Claude Code,
-Antigravity, Hermes' installer) and Debian packages are outside the cooldown,
-and so would be a new pnpm, pip or pipx install: give it its own cooldown.
+an urgent fix. An image can't apply a cooldown, so Hermes' base and
+Pi's uv (`COPY --from`) are pinned by tag and multi-arch index digest to a
+release at least 7 days old. `just bump` (`scripts/bump-pins`) moves both under
+the same rule: a pin nobody moves misses security fixes. Vendor installers
+(NodeSource, Claude Code, Antigravity) and Debian packages are outside the
+cooldown, and so would be a new pnpm, pip or pipx install: give it its own
+cooldown.
 `just check` requires the ARG as the first instruction after the single `FROM`,
 rejects any other setting of it (Dockerfile, Compose build args, `justfile`),
 and allows no `COPY --from` other than Pi's pinned uv.
@@ -99,14 +100,15 @@ executables usable by non-root users independently of the mounted home.
 Copy build-context files with an explicit `COPY --chmod=...`: plain `COPY`
 keeps the checkout's modes, and a restrictive umask then ships files the
 non-root user cannot read or run. Check built images with
-`scripts/check-image-access <image>`.
+`scripts/check-image-access <image>`. A CLI whose `--version` passes on a broken
+install needs a real command there too, as Hermes has.
 Use simple official installers rather than a custom update framework.
 
 Inspect real CLI/API/schema and engine dependencies before changing selectors.
 Keep meaningful capability tests instead of asserting a historical version.
 Upstream-owned dependency locks, engine bounds, release-aging rules and managed
-runtime constraints (such as Hermes' Python) are not sannux tool pins: consume
-those with the current upstream source, without rewriting them. Protocol/schema
+runtimes (such as the Python and Node inside Hermes' image) are not sannux tool
+pins: consume them as upstream ships them. Protocol/schema
 versions, Dockerfile syntax, model examples and UID/port values are not tool pins.
 Debian packages track the repositories of the pinned Debian distribution, not
 necessarily each project's newest release. Each Dockerfile runs
@@ -170,8 +172,8 @@ incidents or the tool update policy rely on: host path bind guards and blank
 mounts and no `privileged`, capabilities, devices, host namespaces, Docker
 socket, secrets, configs or included files in `compose.yml`, `setup-host.sh`
 path guards and executable bit, explicit `COPY --chmod`, self-update and
-shadow-binary guards, the tool update policy, the npm release cooldown, and
-identical copies of
+shadow-binary guards, a blank Hermes dashboard password, the tool update policy,
+the npm release cooldown, and identical copies of
 `browser-fetch.mjs` in every template that ships it. Each guard has a regression
 test in `scripts/test-doc-contract.py` that feeds it a broken copy. It does not
 check prose or user-specific values such as real paths, selected model names,

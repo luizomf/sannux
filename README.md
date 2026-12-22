@@ -27,7 +27,8 @@ a VPS and use plain Docker Compose.
 
 The Pi image bundles the latest Codex CLI for extensions and nested agent calls.
 
-Only the Debian base image and Pi's uv image are pinned. Other installed tools
+Only the base images (Debian, and Hermes' official image for `hermes`) and Pi's
+uv image are pinned. Other installed tools
 follow upstream stable/latest channels; Node.js follows current LTS and npm
 follows latest, within the release cooldown below. Use
 `just rebuild <template>` or `docker compose build --no-cache --pull` in the
@@ -35,15 +36,15 @@ template folder to resolve current tools. Ordinary cached builds may reuse older
 tools. Debian packages update
 within the pinned Debian distribution: each image runs `apt-get upgrade`, so a
 rebuild also brings Debian's security fixes for packages inherited from the
-pinned base. Upstream-owned dependency locks and
-runtime compatibility bounds (notably Hermes') remain intact.
+pinned base. `just bump` moves the Hermes and uv pins to their newest release at
+least 7 days old, or says they are already there; run it before a rebuild.
 
 Builds apply a 7-day release cooldown, so a hijacked release is usually caught
 and pulled before a rebuild picks it up. npm installs resolve only versions
 published at least 7 days ago (`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` in each
-Dockerfile), and Pi's uv image is pinned to a release at least that old, since
-an image stage has no cooldown. Locked installs keep their locked versions.
-Vendor installers (NodeSource, Claude Code, Antigravity, Hermes' own) and
+Dockerfile), and the Hermes and uv images are pinned to a release at least that
+old, since an image has no cooldown. Locked installs keep their locked versions.
+Vendor installers (NodeSource, Claude Code, Antigravity) and
 Debian packages are not covered. The cooldown applies at build time only: the
 agent's own npm runs are unchanged. For an urgent fix, build with
 `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0`.
@@ -107,7 +108,9 @@ finishing template or contract documentation changes; it validates structure,
 not your local values. After a rebuild, run
 `scripts/check-image-access sannux/<template>:latest`: it starts the real
 entrypoint offline as the non-root user and checks that image-installed files are
-readable and executable by that user.
+readable and executable by that user. For Hermes it also runs a real command and
+opens the dashboard, because `--version` passes on installs where nothing else
+works.
 
 When the distinction matters, avoid using `agent` by itself. Prefer precise
 terms like `CLI agent`, `TUI session`, `ephemeral run`, `persistent agent`,
@@ -1011,7 +1014,8 @@ run --rm agent ...   -> one-shot command; exits after the response
 
 The Hermes dashboard is also a daemon-profile service. It runs the compiled
 upstream dashboard on port `9119` inside the container and publishes it to
-`${PORT_BIND_ADDRESS}:${HOST_PORT_DASHBOARD}` on the host.
+`${PORT_BIND_ADDRESS}:${HOST_PORT_DASHBOARD}` on the host. The login is in the
+template's `.env`; `just setup hermes` generates the password.
 
 ## 10. Sharing one workspace between agents
 

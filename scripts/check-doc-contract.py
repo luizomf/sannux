@@ -20,8 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST_KEY = re.compile(r"^\s*(ports|volumes):\s*(.*?)\s*$")
 ANCHOR = re.compile(r"^\s*[\w.-]+:\s*&([\w-]+)\s*$")
 LOOPBACK_PORT = re.compile(r"""^['"]?\$\{(\w+_BIND_ADDRESS):-127\.0\.0\.1\}:""")
-# #50: the one tool pin. A `COPY --from` image stage has no release cooldown,
-# so uv is pinned to a release at least 7 days old.
+# #50, #52: the tool pins. An image has no release cooldown, so uv and Hermes'
+# base are pinned to a release at least 7 days old; scripts/bump-pins moves both.
+HERMES_FROM = r"FROM nousresearch/hermes-agent:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}"
+DEBIAN_FROM = r"FROM debian:\S+@sha256:[a-f0-9]{64}"
 UV_COPY = (r"COPY --from=ghcr\.io/astral-sh/uv:\d+\.\d+\.\d+@sha256:[a-f0-9]{64} "
            r"/uv /uvx /usr/local/bin/")
 NPM_COOLDOWN = "ARG NPM_CONFIG_MIN_RELEASE_AGE=7"
@@ -257,9 +259,23 @@ class ContractCheck:
             rf"^{UV_COPY}$",
             "uv/uvx pinned by tag and digest, installed outside the mounted home")
 
+    def check_hermes_dashboard_login(self) -> None:
+        # #52: the dashboard manages API keys and Hermes only starts it with a
+        # login. setup-host.sh writes a random password when the value is blank,
+        # so a default here would become everyone's password.
+        relative = "templates/hermes/.env.example"
+        self.require_regex(relative, self.read(relative),
+                           r"^HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=$",
+                           "blank HERMES_DASHBOARD_BASIC_AUTH_PASSWORD")
+        relative = "templates/hermes/setup-host.sh"
+        self.require_contains(relative, self.read(relative), "/dev/urandom",
+                              "random dashboard password")
+
     def check_tool_update_policy(self) -> None:
-        # Owner policy (#29): only the Debian base is pinned; tools follow
-        # upstream channels and refresh on uncached rebuilds. RTK stays out (#38).
+        # Owner policy (#29): only base images (and Pi's uv) are pinned; tools
+        # follow upstream channels and refresh on uncached rebuilds. Hermes is
+        # built on its official image, since its installer no longer works for a
+        # non-root user (#52). RTK stays out (#38).
         for template in self.templates():
             relative = f"templates/{template.name}/Dockerfile"
             text = self.read(relative)
@@ -277,10 +293,11 @@ class ContractCheck:
             if any(re.search(pattern, code) for pattern in forbidden):
                 self.fail(relative, "tool update policy forbids fixed tool versions/checksums "
                                     "(pins need owner approval; report the incompatibility)")
+            base = HERMES_FROM if template.name == "hermes" else DEBIAN_FROM
             for line in code.splitlines():
                 pinned_uv = template.name == "pi" and re.fullmatch(UV_COPY, line)
-                if "@sha256:" in line and not line.startswith("FROM debian:") and not pinned_uv:
-                    self.fail(relative, "only the Debian base (and Pi's uv, #50) "
+                if "@sha256:" in line and not re.fullmatch(base, line) and not pinned_uv:
+                    self.fail(relative, "only the base image (and Pi's uv, #50) "
                                         "may be digest-pinned")
                 # #50: an image stage has no release cooldown; Pi's pinned uv
                 # is the only external image a template may copy from.
@@ -289,13 +306,16 @@ class ContractCheck:
                                         f"(#50): {line.strip()}")
             if template.name == "pi" and len(re.findall(r"(?im)^COPY --from=", code)) != 1:
                 self.fail(relative, "the only allowed COPY --from is Pi's pinned uv (#50)")
-            self.require_regex(relative, text, r"^FROM debian:\S+@sha256:[a-f0-9]{64}$",
-                               "digest-pinned Debian base")
+            self.require_regex(relative, text, rf"^{base}$",
+                               "digest-pinned base image (Hermes' official image for "
+                               "hermes, Debian for the others)")
             # PR #46: the digest is pinned, so only an upgrade brings Debian
             # security fixes for inherited packages into a rebuild.
             self.require_regex(relative, code,
                                r"apt-get update \\\s*&& apt-get upgrade -y\b",
                                "apt-get upgrade of inherited Debian packages")
+            if template.name == "hermes":
+                continue  # Node and npm come from the Hermes image.
             self.require_terms(relative, text, [
                 "https://deb.nodesource.com/setup_lts.x",
                 "npm install --global --engine-strict npm@latest",
@@ -309,10 +329,6 @@ class ContractCheck:
         self.require_contains("justfile", self.read("justfile"),
                               "docker compose build --no-cache --pull",
                               "uncached rebuild with refreshed external images")
-        # Upstream-owned locks are not sannux pins: keep consuming them as-is.
-        self.require_terms("templates/hermes/Dockerfile",
-                           self.read("templates/hermes/Dockerfile"),
-                           ["--locked", "npm ci --no-audit --no-fund"])
 
     def check_release_cooldown(self) -> None:
         # #50: floating installs resolve the newest release, so a hijacked one
@@ -363,6 +379,7 @@ class ContractCheck:
         self.check_setup_scripts()
         self.check_copy_file_modes()
         self.check_self_update_guards()
+        self.check_hermes_dashboard_login()
         self.check_tool_update_policy()
         self.check_release_cooldown()
         self.check_shared_file_copies()

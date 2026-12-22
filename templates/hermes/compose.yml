@@ -97,9 +97,10 @@ services:
   dashboard:
     <<: *hermes-agent
     profiles: ['daemon']
-    # Hermes dashboard exposes config and API-key management. Compose binds the
-    # host side to localhost by default; keep it that way unless you add proper
-    # VPS firewall/reverse-proxy controls.
+    # Hermes dashboard exposes config and API-key management. It asks for the
+    # HERMES_DASHBOARD_BASIC_AUTH_* login in .env and refuses to start without
+    # one. Compose binds the host side to localhost by default; keep it that way
+    # unless you add proper VPS firewall/reverse-proxy controls.
     ports: *hermes-dashboard-ports
     command:
       - dashboard
@@ -108,6 +109,5 @@ services:
       - --port
       - '9119'
       - --no-open
-      - --insecure
       - --skip-build
     restart: unless-stopped
