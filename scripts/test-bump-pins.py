@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline tests for scripts/bump-pins: which release it picks, and what it edits."""
 
+from __future__ import annotations
+
 import contextlib
 import importlib.machinery
 import importlib.util

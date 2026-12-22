@@ -37,6 +37,12 @@ def fetch(url: str):
         return json.load(response)
 
 
+def age(date: str, now: datetime) -> timedelta:
+    # Both APIs send UTC. fromisoformat reads their "Z" only from Python 3.11 on.
+    then = datetime.strptime(date[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    return now - then
+
+
 def version(tag: str) -> tuple[int, ...]:
     return tuple(int(part) for part in tag.removeprefix("v").split("."))
 
@@ -47,10 +53,10 @@ def newest(github: str, hub: str, now: datetime) -> tuple[str, str]:
                 if not r["draft"] and not r["prerelease"]
                 and re.fullmatch(VERSION, r["tag_name"])]
     for release in sorted(releases, key=lambda r: version(r["tag_name"]), reverse=True):
-        if now - datetime.fromisoformat(release["published_at"]) < MIN_AGE:
+        if age(release["published_at"], now) < MIN_AGE:
             continue
         image = fetch(f"https://hub.docker.com/v2/repositories/{hub}/tags/{release['tag_name']}")
-        if now - datetime.fromisoformat(image["tag_last_pushed"]) < MIN_AGE:
+        if age(image["tag_last_pushed"], now) < MIN_AGE:
             continue
         if not re.fullmatch(r"sha256:[a-f0-9]{64}", image["digest"]):
             raise ValueError(f"{hub}:{release['tag_name']}: unexpected digest {image['digest']!r}")
