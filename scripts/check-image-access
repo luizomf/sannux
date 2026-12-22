@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Offline image check: the image's default (non-root) user can start the real
 # entrypoint and use image-installed files, whatever the build context's file
-# modes were. No .env, credentials, network or host mounts are used.
+# modes were. A Hermes image must also run a real command and serve its
+# dashboard: `hermes --version` passes on installs where all else crashes (#52).
+# No .env, credentials, network or host mounts are used.
 set -euo pipefail
 
 if [[ $# -lt 1 || ${1:-} == -* ]]; then
@@ -28,12 +30,13 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 paths=""
-for path in /entrypoint.sh /opt/sannux /usr/local; do
+for path in /entrypoint.sh /opt/sannux /opt/hermes /usr/local; do
     if [ -e "$path" ]; then paths="$paths $path"; fi
 done
 # Unreadable files, executables the user cannot run, untraversable directories.
+# Hermes' build leaves its own private install lock behind; nothing reads it later.
 # shellcheck disable=SC2086
-bad="$(find $paths -xdev ! -type l \( ! -readable \
+bad="$(find $paths -xdev ! -type l ! -path /opt/hermes/tools/.install.lock \( ! -readable \
     -o \( -type f -perm /111 ! -executable \) \
     -o \( -type d ! -executable \) \) -print 2>&1 | head -n 20)"
 if [ -n "$bad" ]; then
@@ -43,3 +46,26 @@ if [ -n "$bad" ]; then
 fi
 echo "OK: entrypoint and image files usable by $(id -un) (uid $(id -u))"
 SH
+
+if "${run[@]}" --entrypoint /bin/sh "$image" -c 'command -v hermes' >/dev/null </dev/null; then
+    if ! "${run[@]}" "$image" status >/dev/null </dev/null; then
+        echo "FAIL: hermes status failed; --version alone does not prove the install" >&2
+        exit 1
+    fi
+    # Same flags as the Compose service, on loopback, where it needs no login.
+    "${run[@]}" --entrypoint /bin/sh "$image" -s <<'SH'
+hermes dashboard --no-open --skip-build >/tmp/dashboard.log 2>&1 &
+pid=$!
+tries=0
+until curl -fsS -m 5 http://127.0.0.1:9119/ 2>/dev/null | grep -qi '<!doctype html'; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ] || ! kill -0 "$pid" 2>/dev/null; then
+        echo "FAIL: the Hermes dashboard did not serve its page" >&2
+        tail -n 20 /tmp/dashboard.log >&2
+        exit 1
+    fi
+    sleep 1
+done
+SH
+    echo "OK: hermes runs real commands and serves its dashboard"
+fi

@@ -88,6 +88,7 @@ reject_unsafe_path() {
 
 need_command awk
 need_command install
+need_command od
 
 if [[ ! -f "${env_file}" ]]; then
   install -m 0600 "${example_file}" "${env_file}"
@@ -99,6 +100,8 @@ user_uid="$(get_env_value USER_UID)"
 user_gid="$(get_env_value USER_GID)"
 workspace_path="$(get_env_value WORKSPACE_PATH)"
 agent_home_path="$(get_env_value AGENT_HOME_PATH)"
+dashboard_username="$(get_env_value HERMES_DASHBOARD_BASIC_AUTH_USERNAME)"
+dashboard_password="$(get_env_value HERMES_DASHBOARD_BASIC_AUTH_PASSWORD)"
 
 user_uid="${user_uid:-$(id -u)}"
 user_gid="${user_gid:-$(id -g)}"
@@ -116,6 +119,16 @@ set_env_value USER_UID "${user_uid}"
 set_env_value USER_GID "${user_gid}"
 set_env_value WORKSPACE_PATH "${workspace_path_value}"
 set_env_value AGENT_HOME_PATH "${agent_home_path_value}"
+
+# The dashboard refuses to start without a login. The random password is written
+# to .env (mode 0600) and never printed.
+set_env_value HERMES_DASHBOARD_BASIC_AUTH_USERNAME "${dashboard_username:-admin}"
+if [[ -z "${dashboard_password}" ]]; then
+  dashboard_password="$(od -An -N 24 -tx1 /dev/urandom | tr -d ' \n')"
+  [[ ${#dashboard_password} -eq 48 ]] || fail "Could not generate a dashboard password"
+  set_env_value HERMES_DASHBOARD_BASIC_AUTH_PASSWORD "${dashboard_password}"
+  echo "Dashboard password: generated, see HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in ${env_file}"
+fi
 
 install -d -m 0755 "${workspace_path}"
 install -d -m 0700 "${agent_home_path}"

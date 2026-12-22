@@ -359,7 +359,8 @@ echo "Summarize the mounted project." | docker compose run --rm -T agent -p
 installed on each run or into the persisted home. Both remain on the non-root
 agent's PATH when `/home/agent` is fresh or replaced. An image stage has no
 release cooldown, so the Dockerfile pins uv by tag and digest to a release at
-least 7 days old (#50); rebuilds keep that version until someone bumps the pin.
+least 7 days old (#50); rebuilds keep that version until
+`just bump` in the sannux repo moves the pin.
 
 Resolve current tools with `just rebuild pi` from the repo root, or
 `docker compose build --no-cache --pull` from this folder. Check the built image:

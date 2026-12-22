@@ -4,9 +4,9 @@
 O Hermes não é só um agente de terminal: ele também pode rodar um gateway 24/7
 para mensagens, webhooks, tarefas agendadas e um dashboard web local.
 
-Este template mantém o Hermes dentro de um contêiner Debian-slim com usuário
-não-root, seu código montado em `/workspace`, e auth/config/estado do Hermes
-persistidos em uma agent home explícita no host.
+Este template usa a imagem Docker oficial do Hermes e roda com usuário não-root,
+seu código montado em `/workspace` e auth/config/estado do Hermes persistidos em
+uma agent home explícita no host.
 
 ## Example Vídeo (PT-BR 🇧🇷)
 
@@ -21,8 +21,10 @@ Example using `codex-ollama` (in Brazilian Portuguese).
 - `Dockerfile`: Hermes Agent mais ferramentas comuns de desenvolvimento Linux.
 - `compose.yml`: um serviço interativo `agent` mais serviços `gateway` e
   `dashboard` no perfil daemon.
-- `setup-host.sh`: cria as pastas no host, escreve defaults seguros no `.env` e
-  prepara `${AGENT_HOME_PATH}/.hermes`.
+- `setup-host.sh`: cria as pastas no host, escreve defaults seguros e uma senha
+  aleatória do dashboard no `.env` e prepara `${AGENT_HOME_PATH}/.hermes`.
+- `entrypoint.sh`: antes de o Hermes iniciar, deixa config, dependências Python
+  opcionais e skills embutidas da agent home na versão da imagem.
 - `HERMES_HOME=/home/agent/.hermes`: o estado do Hermes cai dentro da agent home
   montada, não na camada da imagem.
 - O venv Python gerenciado pelo Hermes fica no `PATH`, então `python` existe
@@ -198,8 +200,21 @@ just down hermes
 O dashboard executa:
 
 ```bash
-hermes dashboard --host 0.0.0.0 --port 9119 --no-open --insecure --skip-build
+hermes dashboard --host 0.0.0.0 --port 9119 --no-open --skip-build
 ```
+
+Ele pede login. O `./setup-host.sh` grava uma senha aleatória no `.env` quando
+`HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` está vazia; o usuário é `admin`. Veja a
+senha, ou defina a sua, no `.env`:
+
+```bash
+grep HERMES_DASHBOARD_BASIC_AUTH .env
+```
+
+Sem senha o dashboard se recusa a iniciar e o log mostra "Refusing to bind
+dashboard". Se o seu `.env` é anterior a esse login, rode `./setup-host.sh` de
+novo e depois `docker compose --profile daemon up -d dashboard`. O próprio Hermes
+consegue ler a senha, como tudo que está no `.env`.
 
 Dentro do contêiner ele precisa escutar em `0.0.0.0` para o Docker publicar a
 porta. O lado do host ainda usa `${PORT_BIND_ADDRESS}` e o default é
@@ -398,29 +413,22 @@ docker compose down -v
 Aviso: esta imagem é significativamente maior que as outras templates porque o
 Hermes é uma codebase Python com superfície ampla, não um simples CLI em npm.
 
-- Base Debian trixie-slim fixada por digest.
-- Hermes Agent instalado pelo `install.sh` oficial com código em
-  `/usr/local/lib/hermes-agent` e comando em `/usr/local/bin/hermes`.
-- `uv` atual e o runtime Python escolhido pelo instalador upstream do Hermes
-  (atualmente Python 3.11). Isso é compatibilidade do upstream, não pin do sannux.
-- Código `main` atual do upstream, preservando `uv.lock`, locks npm, limites de
-  engines e regras de idade das releases. `uv sync --locked` e `npm ci` continuam;
-  npm segue latest em vez do npm embarcado historicamente incompatível.
-- Extra `[all]` curado do Hermes mais `[messaging]`, então o gateway tem
-  dependências de adapters Telegram, Discord e Slack disponíveis em runtime.
-- Frontend do dashboard compilado em
-  `/usr/local/lib/hermes-agent/hermes_cli/web_dist/`, então
-  `hermes dashboard --skip-build` funciona no Docker.
-- `ffmpeg`, `build-essential`, `python3-dev`, `libffi-dev` para voz, transcrição
-  e wheels Python nativas.
-- Utilitários de CLI: `git`, `rg`, `fd`, `jq`, `fzf`, `bat`, `tree`, `less`,
+- A [imagem oficial](https://hub.docker.com/r/nousresearch/hermes-agent) do
+  Hermes (Debian 13, amd64 e arm64), fixada por tag e digest num release com pelo
+  menos 7 dias. Veja [Atualização das ferramentas](#atualização-das-ferramentas)
+  para movê-la.
+- Dessa imagem vêm: o Hermes e seu ambiente Python em `/opt/hermes`, Node.js,
+  npm, Chromium, `ffmpeg` e `rg`, os adapters de Telegram, Discord e Slack e o
+  dashboard já compilado, então `--skip-build` funciona.
+- `build-essential`, `python3-dev`, `pip` e `venv` para os seus projetos.
+- Utilitários de CLI: `git`, `gh`, `fd`, `jq`, `fzf`, `bat`, `tree`, `less`,
   `tmux`.
 - Usuário não-root `agent`, com UID/GID espelhados do host via build args.
 
-Se você não precisar da stack de voz/transcrição, pode editar o Dockerfile para
-remover `ffmpeg` e extras que não vai usar. Veja os
-[flags do instalador do Hermes](https://github.com/NousResearch/hermes-agent/blob/main/scripts/install.sh)
-para os controles disponíveis.
+A imagem do upstream inicia como root e depois troca para um usuário próprio.
+Este template pula esse script de inicialização e nunca é root, então opções do
+upstream como `HERMES_UID`, `HERMES_DASHBOARD=1` e a pasta `/opt/data` não têm
+efeito aqui.
 
 ## O que é montado
 
@@ -428,7 +436,7 @@ para os controles disponíveis.
 - `${AGENT_HOME_PATH}` (host) -> `/home/agent/` (contêiner): `HERMES_HOME` vive
   aqui como `~/.hermes/`.
 
-O código do Hermes fica em `/usr/local/lib/hermes-agent` dentro da imagem, não
+O código do Hermes fica em `/opt/hermes` dentro da imagem, não
 no bind mount, então o mount não cobre a instalação. O contêiner é efêmero
 (`--rm`); destrua e recrie sem perder estado.
 
@@ -497,10 +505,13 @@ RUN set -eux; \
     your-agent-cli --version
 ```
 
-Se uma CLI de agente for baseada em Node, instale Node em um local normal de
-runtime antes de instalar essa CLI. Não dependa da cópia privada em
-`/root/.hermes/node` usada para compilar o frontend do dashboard do Hermes; ela
-não faz parte do contrato de runtime do usuário não-root `agent`.
+Para uma CLI baseada em Node, use o npm da imagem e instale em `/usr/local`; a
+pasta global do npm não está no `PATH` da imagem do Hermes:
+
+```dockerfile
+RUN npm install --global --prefix /usr/local sua-cli-de-agente@latest \
+    && sua-cli-de-agente --version
+```
 
 Para pacotes Debian, adicione-os na lista do `apt-get install`:
 
@@ -511,34 +522,37 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ```
 
-Para dependências Python do Hermes, instale no venv gerenciado pelo Hermes
-durante o build da imagem, não como usuário `agent` em runtime:
+O Hermes instala os pacotes Python dos próprios recursos opcionais no primeiro
+uso, na agent home, e o entrypoint os renova depois de uma atualização da imagem.
+O ambiente dele na imagem não tem `pip` e pertence ao root de propósito. Para os
+pacotes do seu projeto, crie um ambiente virtual com o Python do Debian:
 
-```dockerfile
-RUN cd /usr/local/lib/hermes-agent \
-    && UV_PROJECT_ENVIRONMENT=/usr/local/lib/hermes-agent/venv \
-        /root/.hermes/bin/uv sync --extra all --extra messaging --locked
+```bash
+/usr/bin/python3 -m venv .venv
+.venv/bin/pip install seu-pacote
 ```
-
-Se você precisar de outro extra upstream do Hermes, adicione outro
-`--extra nome` ali e valide com um import ou comando no mesmo bloco `RUN`. Se
-precisar de um pacote Python arbitrário que não está no lockfile do Hermes,
-entenda que ele fica fora do conjunto de dependências hash-locked do Hermes.
-Siga a release atual do upstream; qualquer pin proposto exige aprovação explícita
-do dono.
-
-Não dependa de `pip install` dentro de
-`docker compose run --rm --entrypoint bash agent`: o venv do Hermes é gerenciado
-pela imagem e root-owned de propósito.
 
 ## Atualização das ferramentas
 
-Somente a base Debian fica fixada. Ferramentas seguem stable/latest do upstream;
-Node.js segue o LTS atual e npm segue latest.
+A imagem do Hermes fica fixada por tag e digest, porque uma imagem não tem
+carência de releases: um release sequestrado entraria no próximo rebuild. O pin
+sempre aponta para um release com pelo menos 7 dias e fica nele até você mover.
+Na raiz do repositório:
+
+```bash
+just bump            # ou: scripts/bump-pins
+just rebuild hermes
+```
+
+O `just bump` move o pin para o release mais novo com pelo menos 7 dias e avisa
+quando já está nele. Ele edita a linha `FROM`, então leia o `git diff` antes do
+rebuild. Ele também move o pin do uv no Pi. Se você copiou só esta pasta, pegue
+uma cópia mais nova da linha `FROM` no repositório sannux.
+
+Um rebuild sem bump mantém o mesmo Hermes e ainda traz as correções de segurança
+do Debian. Reinicie os contêineres depois; o primeiro start atualiza a agent home.
+
 Use `just rebuild hermes` na raiz ou `docker compose build --no-cache --pull`
-nesta pasta. Builds comuns com cache podem reutilizar ferramentas antigas.
-Locks e limites de compatibilidade mantidos pelo upstream são preservados.
-Versões flutuantes favorecem atualização, não reprodutibilidade: mudanças ou
-falhas do upstream podem quebrar builds ou compatibilidade. Não reintroduza pins
-sem aprovação explícita do dono. Rebuilds não reiniciam contêineres nem atualizam
-extensões montadas ou binários da home que tenham precedência no PATH.
+nesta pasta. Builds comuns com cache podem reutilizar pacotes Debian antigos. Não
+adicione outros pins sem aprovação explícita do dono. Rebuilds não reiniciam
+contêineres.

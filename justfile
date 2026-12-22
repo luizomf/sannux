@@ -109,7 +109,12 @@ templates:
 check:
   @python3 scripts/check-doc-contract.py
   @python3 scripts/test-doc-contract.py
+  @python3 scripts/test-bump-pins.py
   @python3 scripts/test-codex-ollama-config.py
+
+# Move the pinned images (Hermes, Pi's uv) to their newest release 7+ days old
+bump:
+  @scripts/bump-pins
 
 # Create a template .env from .env.example without overwriting an existing one
 init template:

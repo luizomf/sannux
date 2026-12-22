@@ -28,23 +28,25 @@ modelo para um VPS e usar o Docker Compose convencional.
 
 A imagem do Pi inclui o Codex CLI mais recente para extensões e agentes aninhados.
 
-Somente a imagem base Debian e a imagem do uv do Pi ficam fixadas. As demais
+Somente as imagens base (Debian, e a imagem oficial do Hermes no `hermes`) e a
+imagem do uv do Pi ficam fixadas. As demais
 ferramentas instaladas seguem canais stable/latest do upstream; Node.js segue o
 LTS atual e npm segue latest, dentro da carência de releases descrita abaixo.
 Use `just rebuild <template>` ou `docker compose build --no-cache --pull` na
 pasta do template para resolver ferramentas atuais. Builds comuns com cache podem reutilizar ferramentas antigas.
 Pacotes Debian atualizam dentro da distribuição Debian fixada: cada imagem roda
 `apt-get upgrade`, então um rebuild também traz as correções de segurança do
-Debian para os pacotes herdados da base fixada. Locks de dependências e limites
-de runtime do upstream (especialmente Hermes) permanecem.
+Debian para os pacotes herdados da base fixada. O `just bump` move os pins do
+Hermes e do uv para o release mais novo com pelo menos 7 dias, ou avisa que já
+estão nele; rode antes de um rebuild.
 
 Os builds aplicam um período de carência de 7 dias para releases, então um
 release sequestrado costuma ser detectado e removido antes de um rebuild
 pegá-lo. Instalações npm resolvem só versões publicadas há pelo menos 7 dias
-(`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` em cada Dockerfile), e a imagem do uv do Pi
-fica fixada num release pelo menos tão antigo, já que um estágio de imagem não
-tem carência. Instalações com lock mantêm as versões travadas. Instaladores de
-fornecedores (NodeSource, Claude Code, Antigravity, o do próprio Hermes) e
+(`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` em cada Dockerfile), e as imagens do Hermes e
+do uv ficam fixadas num release pelo menos tão antigo, já que uma imagem não tem
+carência. Instalações com lock mantêm as versões travadas. Instaladores de
+fornecedores (NodeSource, Claude Code, Antigravity) e
 pacotes Debian não estão cobertos. A carência vale só no build: os comandos npm
 do próprio agente não mudam. Para uma correção urgente, faça o build com
 `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0`.
@@ -109,7 +111,9 @@ de finalizar mudanças em templates ou na documentação de contrato; ele valida
 estrutura, não os seus valores locais. Depois de um rebuild, rode
 `scripts/check-image-access sannux/<template>:latest`: ele inicia o entrypoint
 real offline como usuário não-root e confere se os arquivos instalados na imagem
-podem ser lidos e executados por esse usuário.
+podem ser lidos e executados por esse usuário. No Hermes ele também roda um
+comando real e abre o dashboard, porque o `--version` passa até em instalações
+onde nada mais funciona.
 
 Quando a distinção importar, evite usar `agente` sozinho. Prefira termos
 precisos como `agente de CLI`, `sessão TUI`, `run efêmero`,
@@ -1030,7 +1034,8 @@ run --rm agent ...   -> comando de execução única; encerra após a resposta
 
 O dashboard do Hermes também é um serviço no perfil daemon. Ele roda o dashboard
 upstream compilado na porta `9119` dentro do contêiner e publica em
-`${PORT_BIND_ADDRESS}:${HOST_PORT_DASHBOARD}` no host.
+`${PORT_BIND_ADDRESS}:${HOST_PORT_DASHBOARD}` no host. O login fica no `.env` do
+template; `just setup hermes` gera a senha.
 
 ## 10. Compartilhando um mesmo espaço de trabalho entre agentes
 

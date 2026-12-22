@@ -103,8 +103,7 @@ WORKDIR /workspace
 # Keep uv/uvx outside the mounted agent home, available to every fresh run.
 # An image stage has no release cooldown, so uv is pinned (#50) to a release
 # at least 7 days old, by tag and multi-arch index digest.
-# To update: pick a release 7+ days old, then take its index digest from
-# `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`.
+# To update: `just bump` in the sannux repo, then rebuild.
 COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
 
 # Image entrypoint. With ENTRYPOINT (instead of CMD), any args passed to
