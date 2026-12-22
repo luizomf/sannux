@@ -22,6 +22,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# The same packages as the pi and claude-code templates, on purpose: built
+# together, the three share this layer instead of each writing its own.
+# fonts-urw-base35 backs ImageMagick's default font (Helvetica), so text
+# rendering such as `magick montage -label` works without `-font`.
 # Upgrade inherited base packages too: each rebuild carries Debian's security
 # fixes within the pinned distribution, not only the packages named below.
 RUN apt-get update \
@@ -34,8 +38,9 @@ RUN apt-get update \
         zip unzip xz-utils zstd file lsof make psmisc \
         python3 python3-pip python3-dev python3-venv pipx \
         build-essential pkg-config cmake ninja-build \
-        procps vim nano gh ffmpeg imagemagick pandoc \
+        procps vim nano gh ffmpeg imagemagick pandoc poppler-utils \
         fontconfig fonts-dejavu-core fonts-noto-color-emoji \
+        fonts-urw-base35 \
         chromium bubblewrap rsync socat bc \
     && ln -sf "$(which fdfind)" /usr/local/bin/fd \
     && ln -sf "$(which batcat)" /usr/local/bin/bat \
