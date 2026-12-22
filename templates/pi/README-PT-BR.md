@@ -351,7 +351,8 @@ echo "Summarize the mounted project." | docker compose run --rm -T agent -p
 - Base `debian trixie-slim` fixada por digest.
 - Node.js LTS atual + Pi Coding Agent (`@earendil-works/pi-coding-agent`).
 - Codex CLI mais recente (`@openai/codex`) para extensões e agentes aninhados.
-- Python 3 + pip + venv + uv/uvx (imagem oficial `uv:latest`).
+- Python 3 + pip + venv + uv/uvx (imagem oficial do uv, fixada num release com
+  pelo menos 7 dias).
 - `build-essential` para projetos com dependências nativas.
 - Utilitários de CLI: `git`, `rg`, `fd`, `jq`, `fzf`, `bat`, `tree`, `less`,
   `tmux`.
@@ -361,7 +362,10 @@ echo "Summarize the mounted project." | docker compose run --rm -T agent -p
 
 `uv` e `uvx` são copiados para `/usr/local/bin` durante o build da imagem, não
 instalados a cada run nem na home persistida. Ambos continuam no PATH do agente
-não-root quando `/home/agent` é nova ou substituída.
+não-root quando `/home/agent` é nova ou substituída. Um estágio de imagem não
+tem carência de releases, então o Dockerfile fixa o uv por tag e digest num
+release com pelo menos 7 dias (#50); rebuilds mantêm essa versão até alguém
+atualizar o pin.
 
 Resolva ferramentas atuais com `just rebuild pi` pela raiz, ou
 `docker compose build --no-cache --pull` por esta pasta. Confira a imagem:

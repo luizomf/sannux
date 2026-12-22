@@ -347,7 +347,8 @@ echo "Summarize the mounted project." | docker compose run --rm -T agent -p
 - Debian trixie-slim base pinned by digest.
 - Current Node.js LTS + Pi Coding Agent (`@earendil-works/pi-coding-agent`).
 - Latest Codex CLI (`@openai/codex`) for extensions and nested agent calls.
-- Python 3 + pip + venv + uv/uvx (official `uv:latest` image).
+- Python 3 + pip + venv + uv/uvx (official uv image, pinned to a release at
+  least 7 days old).
 - `build-essential` for projects with native deps.
 - CLI helpers: `git`, `rg`, `fd`, `jq`, `fzf`, `bat`, `tree`, `less`, `tmux`.
 - Non-root user `agent`, UID/GID matched to your host via build args.
@@ -356,7 +357,9 @@ echo "Summarize the mounted project." | docker compose run --rm -T agent -p
 
 `uv` and `uvx` are copied into `/usr/local/bin` at image-build time, not
 installed on each run or into the persisted home. Both remain on the non-root
-agent's PATH when `/home/agent` is fresh or replaced.
+agent's PATH when `/home/agent` is fresh or replaced. An image stage has no
+release cooldown, so the Dockerfile pins uv by tag and digest to a release at
+least 7 days old (#50); rebuilds keep that version until someone bumps the pin.
 
 Resolve current tools with `just rebuild pi` from the repo root, or
 `docker compose build --no-cache --pull` from this folder. Check the built image:

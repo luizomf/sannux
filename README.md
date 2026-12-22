@@ -27,15 +27,26 @@ a VPS and use plain Docker Compose.
 
 The Pi image bundles the latest Codex CLI for extensions and nested agent calls.
 
-Only the Debian base image is pinned. Installed tools follow upstream
-stable/latest channels; Node.js follows current LTS and npm follows latest.
-Use `just rebuild <template>` or `docker compose build --no-cache --pull` in the
-template folder to resolve current tools, including Pi's official `uv:latest`
-image. Ordinary cached builds may reuse older tools. Debian packages update
+Only the Debian base image and Pi's uv image are pinned. Other installed tools
+follow upstream stable/latest channels; Node.js follows current LTS and npm
+follows latest, within the release cooldown below. Use
+`just rebuild <template>` or `docker compose build --no-cache --pull` in the
+template folder to resolve current tools. Ordinary cached builds may reuse older
+tools. Debian packages update
 within the pinned Debian distribution: each image runs `apt-get upgrade`, so a
 rebuild also brings Debian's security fixes for packages inherited from the
 pinned base. Upstream-owned dependency locks and
 runtime compatibility bounds (notably Hermes') remain intact.
+
+Builds apply a 7-day release cooldown, so a hijacked release is usually caught
+and pulled before a rebuild picks it up. npm installs resolve only versions
+published at least 7 days ago (`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` in each
+Dockerfile), and Pi's uv image is pinned to a release at least that old, since
+an image stage has no cooldown. Locked installs keep their locked versions.
+Vendor installers (NodeSource, Claude Code, Antigravity, Hermes' own) and
+Debian packages are not covered. The cooldown applies at build time only: the
+agent's own npm runs are unchanged. For an urgent fix, build with
+`--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0`.
 
 Floating tools trade reproducibility for freshness: upstream changes or outages
 can break builds or compatibility. Rebuilds do not restart existing containers,
@@ -1346,7 +1357,7 @@ just run opencode run "Summarize the mounted project."
 
 ### `pi`
 
-Use when you want Pi Coding Agent. The image includes current `uv`/`uvx` in
+Use when you want Pi Coding Agent. The image includes `uv`/`uvx` in
 `/usr/local/bin`, available to the non-root agent even with a fresh or replaced
 `/home/agent`. Use `just rebuild pi` to resolve current image tools.
 

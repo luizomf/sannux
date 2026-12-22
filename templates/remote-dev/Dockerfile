@@ -8,6 +8,13 @@
 
 FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 
+# Release cooldown: npm installs resolve only versions published at least 7
+# days ago, so a hijacked release is usually pulled before a rebuild picks it
+# up. Build time only (ARG, not ENV): the agent's own npm runs are unchanged.
+# Locked installs keep their versions; an explicit pin younger than 7 days
+# fails with ETARGET. `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it.
+ARG NPM_CONFIG_MIN_RELEASE_AGE=7
+
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \

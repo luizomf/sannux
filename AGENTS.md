@@ -44,15 +44,26 @@ home. `just` recipes check the paths before running Compose.
 
 ## Tool update policy
 
-Only the Debian base image is pinned, by digest. Installed tools follow
-upstream stable/latest channels (Node: current LTS) and resolve again on
-`just rebuild` (`--no-cache --pull`); every Dockerfile runs
+Only the Debian base image is pinned, by digest, plus Pi's uv image (#50, see
+below). Installed tools follow upstream stable/latest channels (Node: current
+LTS) and resolve again on `just rebuild` (`--no-cache --pull`); every
+Dockerfile runs
 `apt-get upgrade` so rebuilds pick up Debian security fixes. This trades
 reproducibility for fresh tools and is the owner's decision (#29): adding a
 tool version, major, tag, commit or digest pin needs owner approval, even to
 work around a compatibility regression. Report the breakage in an issue
 instead. Upstream-owned locks (Hermes' `uv sync --locked`, `npm ci`) are not
 sannux pins; keep consuming them as they are.
+
+Builds apply a 7-day release cooldown (#50): every Dockerfile sets
+`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` after `FROM`, before any npm install, so
+`@latest` resolves to the newest release at least 7 days old. It is build time
+only (ARG, not ENV), and a release younger than that pinned explicitly fails
+with `ETARGET`. Pi's `COPY --from` uv image can't take a cooldown, so it is
+pinned by tag and index digest to a release at least 7 days old; bump it by
+hand with the same rule. There is no `UV_EXCLUDE_NEWER`: only Hermes resolves
+Python packages at build, with upstream's own uv and `exclude-newer`, and the
+variable would override them and break its `--locked` sync.
 
 ## Container security
 
@@ -81,7 +92,7 @@ on `${<NAME>_BIND_ADDRESS:-127.0.0.1}` with a matching loopback line in
 `privileged`, added capabilities, devices, `security_opt`, host namespaces,
 Docker socket, `secrets`/`configs` or `include`/`extends`; executable
 `setup-host.sh` scripts that call `reject_unsafe_path`; `COPY --chmod`; the
-self-update guards; the pin policy; and identical `browser-fetch.mjs` copies
+self-update guards; the pin policy; the npm release cooldown; and identical `browser-fetch.mjs` copies
 (each template is its own build context, so a shared helper is copied, #18).
 Each check has a test that feeds it a
 broken copy of the repo, so keep one per check.

@@ -16,6 +16,13 @@
 
 FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 
+# Release cooldown: npm installs resolve only versions published at least 7
+# days ago, so a hijacked release is usually pulled before a rebuild picks it
+# up. Build time only (ARG, not ENV): the agent's own npm runs are unchanged.
+# Locked installs keep their versions; an explicit pin younger than 7 days
+# fails with ETARGET. `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it.
+ARG NPM_CONFIG_MIN_RELEASE_AGE=7
+
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
@@ -94,7 +101,11 @@ USER agent
 WORKDIR /workspace
 
 # Keep uv/uvx outside the mounted agent home, available to every fresh run.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# An image stage has no release cooldown, so uv is pinned (#50) to a release
+# at least 7 days old, by tag and multi-arch index digest.
+# To update: pick a release 7+ days old, then take its index digest from
+# `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`.
+COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /uvx /usr/local/bin/
 
 # Image entrypoint. With ENTRYPOINT (instead of CMD), any args passed to
 # `docker compose run --rm agent <args>` go straight to `pi`. So:
