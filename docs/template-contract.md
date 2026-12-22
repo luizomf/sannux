@@ -76,10 +76,11 @@ covers the build only; `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it for
 an urgent fix. An image can't apply a cooldown, so Hermes' base and
 Pi's uv (`COPY --from`) are pinned by tag and multi-arch index digest to a
 release at least 7 days old. `just bump` (`scripts/bump-pins`) moves both under
-the same rule: a pin nobody moves misses security fixes. Vendor installers
-(NodeSource, Claude Code, Antigravity) and Debian packages are outside the
-cooldown, and so would be a new pnpm, pip or pipx install: give it its own
-cooldown.
+the same rule: a pin nobody moves misses security fixes. It refuses a tag whose
+digest changed, which is how a taken-over registry account would look.
+Vendor installers (NodeSource, Claude Code, Antigravity) and Debian packages are
+outside the cooldown, and so would be a new pnpm, pip or pipx install: give it
+its own cooldown.
 `just check` requires the ARG as the first instruction after the single `FROM`,
 rejects any other setting of it (Dockerfile, Compose build args, `justfile`),
 and allows no `COPY --from` other than Pi's pinned uv.
