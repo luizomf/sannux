@@ -163,6 +163,27 @@ class ContractCheckTests(unittest.TestCase):
                 self.reject_change(f"templates/{template}/Dockerfile", "USER agent\n",
                                    pinned + "USER agent\n", "may be digest-pinned")
 
+    def test_external_image_copies_stay_limited_to_pinned_uv(self) -> None:
+        pi = "templates/pi/Dockerfile"
+        uv_line = next(line for line in (self.root / pi).read_text().splitlines()
+                       if line.startswith("COPY --from=ghcr.io/astral-sh/uv:"))
+        self.reject_change("templates/codex/Dockerfile", "USER agent\n",
+                           uv_line + "\nUSER agent\n", "only allowed COPY --from")
+        self.reject_change(pi, uv_line, uv_line + "\nCOPY --from=ghcr.io/astral-sh/uv:latest "
+                           "/uv /tmp/uv", "only allowed COPY --from")
+        self.reject_change("templates/codex/Dockerfile", "USER agent\n",
+                           "COPY --from=example/tool:1.2.3 /x /usr/local/bin/x\nUSER agent\n",
+                           "only allowed COPY --from")
+
+    def test_cooldown_overrides_outside_dockerfiles_are_rejected(self) -> None:
+        self.reject_change("templates/pi/compose.yml", "USER_UID: ${USER_UID:-1000}",
+                           "USER_UID: ${USER_UID:-1000}\n        NPM_CONFIG_MIN_RELEASE_AGE: 0",
+                           "release cooldown is set only by")
+        self.reject_change("justfile", "docker compose build --no-cache --pull",
+                           "docker compose build --no-cache --pull "
+                           "--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0",
+                           "release cooldown is set only by")
+
     def test_every_template_keeps_npm_release_cooldown(self) -> None:
         cooldown = "ARG NPM_CONFIG_MIN_RELEASE_AGE=7\n"
         for path in sorted((self.root / "templates").glob("*/Dockerfile")):
@@ -174,7 +195,13 @@ class ContractCheckTests(unittest.TestCase):
             for message, change in [
                 ("missing npm release cooldown", lambda t: t.replace(cooldown, "")),
                 ("missing npm release cooldown", lambda t: t.replace(cooldown, cooldown.replace("7", "0"))),
-                ("must sit between FROM and the first npm install", lambda t: moved),
+                ("must be the first instruction after FROM", lambda t: moved),
+                ("must be the first instruction after FROM", lambda t: t.replace(
+                    cooldown, "").replace("FROM debian:", cooldown + "FROM debian:")),
+                ("must be the first instruction after FROM", lambda t: t.replace(
+                    cooldown, "RUN npx -y cowsay hi\n" + cooldown)),
+                ("use exactly one FROM", lambda t: t.replace(
+                    "ENV DEBIAN_FRONTEND", "FROM debian:trixie AS second\nENV DEBIAN_FRONTEND")),
                 ("release cooldown is set only by", lambda t: t.replace(
                     "ENV DEBIAN_FRONTEND", "ENV NPM_CONFIG_MIN_RELEASE_AGE=0\nENV DEBIAN_FRONTEND")),
                 ("release cooldown is set only by", lambda t: t.replace(

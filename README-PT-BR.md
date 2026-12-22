@@ -30,9 +30,9 @@ A imagem do Pi inclui o Codex CLI mais recente para extensões e agentes aninhad
 
 Somente a imagem base Debian e a imagem do uv do Pi ficam fixadas. As demais
 ferramentas instaladas seguem canais stable/latest do upstream; Node.js segue o
-LTS atual e npm segue latest. Use `just rebuild <template>` ou
-`docker compose build --no-cache --pull` na pasta do template para resolver
-ferramentas atuais. Builds comuns com cache podem reutilizar ferramentas antigas.
+LTS atual e npm segue latest, dentro da carência de releases descrita abaixo.
+Use `just rebuild <template>` ou `docker compose build --no-cache --pull` na
+pasta do template para resolver ferramentas atuais. Builds comuns com cache podem reutilizar ferramentas antigas.
 Pacotes Debian atualizam dentro da distribuição Debian fixada: cada imagem roda
 `apt-get upgrade`, então um rebuild também traz as correções de segurança do
 Debian para os pacotes herdados da base fixada. Locks de dependências e limites

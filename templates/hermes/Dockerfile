@@ -82,9 +82,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_lts.x -o /tmp/nodesource.sh \
 # The web dashboard also needs its React/Vite frontend built into
 # hermes_cli/web_dist so dashboard runs can use --skip-build in containers.
 # Expect this layer to take a while and to produce most of the image's size.
-# The npm cooldown above covers its unlocked npm installs. Its Python side
-# keeps upstream's own pinned uv and `exclude-newer`; no UV_EXCLUDE_NEWER here,
-# since an environment value overrides the project's and breaks `--locked`.
+# The npm cooldown above reaches npm commands here, not the upstream
+# installer's own downloads. Its Python side keeps upstream's pinned uv and
+# `exclude-newer`; no UV_EXCLUDE_NEWER here, since an environment value
+# overrides the project's and breaks `--locked`.
 RUN set -eux; \
     git clone --depth 1 --branch main \
         https://github.com/NousResearch/hermes-agent.git \

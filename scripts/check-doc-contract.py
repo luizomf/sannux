@@ -278,10 +278,17 @@ class ContractCheck:
                 self.fail(relative, "tool update policy forbids fixed tool versions/checksums "
                                     "(pins need owner approval; report the incompatibility)")
             for line in code.splitlines():
-                if "@sha256:" in line and not line.startswith("FROM debian:") and not (
-                        template.name == "pi" and re.fullmatch(UV_COPY, line)):
+                pinned_uv = template.name == "pi" and re.fullmatch(UV_COPY, line)
+                if "@sha256:" in line and not line.startswith("FROM debian:") and not pinned_uv:
                     self.fail(relative, "only the Debian base (and Pi's uv, #50) "
                                         "may be digest-pinned")
+                # #50: an image stage has no release cooldown; Pi's pinned uv
+                # is the only external image a template may copy from.
+                if re.match(r"(?i)(COPY|ADD)\s.*--from=", line) and not pinned_uv:
+                    self.fail(relative, "the only allowed COPY --from is Pi's pinned uv "
+                                        f"(#50): {line.strip()}")
+            if template.name == "pi" and len(re.findall(r"(?im)^COPY --from=", code)) != 1:
+                self.fail(relative, "the only allowed COPY --from is Pi's pinned uv (#50)")
             self.require_regex(relative, text, r"^FROM debian:\S+@sha256:[a-f0-9]{64}$",
                                "digest-pinned Debian base")
             # PR #46: the digest is pinned, so only an upgrade brings Debian
@@ -310,27 +317,31 @@ class ContractCheck:
     def check_release_cooldown(self) -> None:
         # #50: floating installs resolve the newest release, so a hijacked one
         # published minutes before a rebuild would land in the image. The ARG
-        # makes npm skip versions younger than 7 days, for every npm install
-        # after it in the build; it must come after FROM to reach them.
+        # makes npm skip versions younger than 7 days for every RUN after it,
+        # so it is the first instruction of the only stage. Nothing may lower
+        # it: not the Dockerfile, the Compose build args or the justfile.
+        override = re.compile(r"min.release.age", re.IGNORECASE)
         for template in self.templates():
             relative = f"templates/{template.name}/Dockerfile"
-            lines = self.read(relative).splitlines()
-            cooldown = next((i for i, line in enumerate(lines)
-                             if line.strip() == NPM_COOLDOWN), None)
-            base = next((i for i, line in enumerate(lines) if line.startswith("FROM ")), None)
-            npm = next((i for i, line in enumerate(lines)
-                        if re.search(r"\bnpm (?:install|i|ci)\b", line)
-                        and not line.lstrip().startswith("#")), None)
-            for line in lines:
-                if (re.search(r"min.release.age", line, re.IGNORECASE)
-                        and line.strip() != NPM_COOLDOWN and not line.lstrip().startswith("#")):
-                    self.fail(relative, "release cooldown is set only by "
-                                        f"{NPM_COOLDOWN!r}: {line.strip()}")
-            if cooldown is None:
+            lines = code_lines(self.read(relative))
+            froms = [i for i, line in enumerate(lines) if line.upper().startswith("FROM ")]
+            if NPM_COOLDOWN not in (line.strip() for line in lines):
                 self.fail(relative, f"missing npm release cooldown: {NPM_COOLDOWN!r}")
-            elif base is None or cooldown < base or (npm is not None and cooldown > npm):
-                self.fail(relative, f"{NPM_COOLDOWN!r} must sit between FROM and the "
-                                    "first npm install")
+            elif len(froms) != 1:
+                self.fail(relative, f"{NPM_COOLDOWN!r} covers one stage: use exactly one FROM")
+            elif froms[0] + 1 >= len(lines) or lines[froms[0] + 1] != NPM_COOLDOWN:
+                self.fail(relative, f"{NPM_COOLDOWN!r} must be the first instruction "
+                                    "after FROM")
+            compose = f"templates/{template.name}/compose.yml"
+            for path, text in [(relative, lines), (compose, code_lines(self.read(compose)))]:
+                for line in text:
+                    if override.search(line) and line.strip() != NPM_COOLDOWN:
+                        self.fail(path, f"release cooldown is set only by "
+                                        f"{NPM_COOLDOWN!r}: {line.strip()}")
+        for line in code_lines(self.read("justfile")):
+            if override.search(line):
+                self.fail("justfile", f"release cooldown is set only by "
+                                      f"{NPM_COOLDOWN!r}: {line.strip()}")
 
     def check_shared_file_copies(self) -> None:
         # PR #18: each template is its own build context, so a shared helper is

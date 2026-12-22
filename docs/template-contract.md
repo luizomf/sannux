@@ -64,7 +64,8 @@ require explicit owner approval, including proposed workarounds for
 compatibility regressions.
 
 Builds apply a 7-day release cooldown (#50), so a hijacked release published
-just before a rebuild doesn't land in the image. Each Dockerfile sets
+just before a rebuild is usually caught and pulled before it lands in the
+image. Each Dockerfile sets
 `ARG NPM_CONFIG_MIN_RELEASE_AGE=7` after `FROM` and before any npm install:
 npm then resolves `@latest` and ranges to the newest version at least 7 days
 old, and an explicit pin younger than that fails with `ETARGET`. Locked
@@ -76,7 +77,11 @@ least 7 days old; bump it by hand under the same rule. Templates set no
 `UV_EXCLUDE_NEWER`: only Hermes resolves Python packages at build, under
 upstream's own pinned uv and `exclude-newer`, and the variable would override
 that and break its `--locked` sync. Vendor installers (NodeSource, Claude Code,
-Antigravity, Hermes' installer) and Debian packages are outside the cooldown.
+Antigravity, Hermes' installer) and Debian packages are outside the cooldown,
+and so would be a new pnpm, pip or pipx install: give it its own cooldown.
+`just check` requires the ARG as the first instruction after the single `FROM`,
+rejects any other setting of it (Dockerfile, Compose build args, `justfile`),
+and allows no `COPY --from` other than Pi's pinned uv.
 
 `just rebuild <template>` uses `docker compose build --no-cache --pull`:
 installers resolve current releases again and external image stages refresh.

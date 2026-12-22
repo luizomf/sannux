@@ -29,9 +29,10 @@ The Pi image bundles the latest Codex CLI for extensions and nested agent calls.
 
 Only the Debian base image and Pi's uv image are pinned. Other installed tools
 follow upstream stable/latest channels; Node.js follows current LTS and npm
-follows latest. Use `just rebuild <template>` or
-`docker compose build --no-cache --pull` in the template folder to resolve
-current tools. Ordinary cached builds may reuse older tools. Debian packages update
+follows latest, within the release cooldown below. Use
+`just rebuild <template>` or `docker compose build --no-cache --pull` in the
+template folder to resolve current tools. Ordinary cached builds may reuse older
+tools. Debian packages update
 within the pinned Debian distribution: each image runs `apt-get upgrade`, so a
 rebuild also brings Debian's security fixes for packages inherited from the
 pinned base. Upstream-owned dependency locks and
