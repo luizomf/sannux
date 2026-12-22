@@ -56,11 +56,27 @@ Templates must keep these defaults unless the exception is documented:
 
 ## Tool Update Policy
 
-Only the Debian base image is pinned. Repository-controlled installed tools
-follow upstream stable/latest distribution channels; Node.js follows current
-LTS, not a numeric major. This includes npm, Codex and uv images. New tool
-version, major, tag, commit or digest pins require explicit owner approval,
-including proposed workarounds for compatibility regressions.
+Only the Debian base image is pinned, plus Pi's uv image (below).
+Repository-controlled installed tools follow upstream stable/latest
+distribution channels; Node.js follows current LTS, not a numeric major. This
+includes npm and Codex. New tool version, major, tag, commit or digest pins
+require explicit owner approval, including proposed workarounds for
+compatibility regressions.
+
+Builds apply a 7-day release cooldown (#50), so a hijacked release published
+just before a rebuild doesn't land in the image. Each Dockerfile sets
+`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` after `FROM` and before any npm install:
+npm then resolves `@latest` and ranges to the newest version at least 7 days
+old, and an explicit pin younger than that fails with `ETARGET`. Locked
+installs (`npm ci`) keep their locked versions. It is an ARG, not an ENV, so it
+covers the build only; `--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0` lifts it for
+an urgent fix. An image stage taken with `COPY --from` can't apply a cooldown,
+so Pi's uv image is pinned by tag and multi-arch index digest to a release at
+least 7 days old; bump it by hand under the same rule. Templates set no
+`UV_EXCLUDE_NEWER`: only Hermes resolves Python packages at build, under
+upstream's own pinned uv and `exclude-newer`, and the variable would override
+that and break its `--locked` sync. Vendor installers (NodeSource, Claude Code,
+Antigravity, Hermes' installer) and Debian packages are outside the cooldown.
 
 `just rebuild <template>` uses `docker compose build --no-cache --pull`:
 installers resolve current releases again and external image stages refresh.
@@ -149,7 +165,8 @@ incidents or the tool update policy rely on: host path bind guards and blank
 mounts and no `privileged`, capabilities, devices, host namespaces, Docker
 socket, secrets, configs or included files in `compose.yml`, `setup-host.sh`
 path guards and executable bit, explicit `COPY --chmod`, self-update and
-shadow-binary guards, the tool update policy, and identical copies of
+shadow-binary guards, the tool update policy, the npm release cooldown, and
+identical copies of
 `browser-fetch.mjs` in every template that ships it. Each guard has a regression
 test in `scripts/test-doc-contract.py` that feeds it a broken copy. It does not
 check prose or user-specific values such as real paths, selected model names,

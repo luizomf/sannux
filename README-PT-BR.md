@@ -28,15 +28,26 @@ modelo para um VPS e usar o Docker Compose convencional.
 
 A imagem do Pi inclui o Codex CLI mais recente para extensões e agentes aninhados.
 
-Somente a imagem base Debian fica fixada. Ferramentas instaladas seguem canais
-stable/latest do upstream; Node.js segue o LTS atual e npm segue latest.
-Use `just rebuild <template>` ou `docker compose build --no-cache --pull` na pasta
-do template para resolver ferramentas atuais, incluindo a imagem oficial
-`uv:latest` do Pi. Builds comuns com cache podem reutilizar ferramentas antigas.
+Somente a imagem base Debian e a imagem do uv do Pi ficam fixadas. As demais
+ferramentas instaladas seguem canais stable/latest do upstream; Node.js segue o
+LTS atual e npm segue latest. Use `just rebuild <template>` ou
+`docker compose build --no-cache --pull` na pasta do template para resolver
+ferramentas atuais. Builds comuns com cache podem reutilizar ferramentas antigas.
 Pacotes Debian atualizam dentro da distribuição Debian fixada: cada imagem roda
 `apt-get upgrade`, então um rebuild também traz as correções de segurança do
 Debian para os pacotes herdados da base fixada. Locks de dependências e limites
 de runtime do upstream (especialmente Hermes) permanecem.
+
+Os builds aplicam um período de carência de 7 dias para releases, então um
+release sequestrado costuma ser detectado e removido antes de um rebuild
+pegá-lo. Instalações npm resolvem só versões publicadas há pelo menos 7 dias
+(`ARG NPM_CONFIG_MIN_RELEASE_AGE=7` em cada Dockerfile), e a imagem do uv do Pi
+fica fixada num release pelo menos tão antigo, já que um estágio de imagem não
+tem carência. Instalações com lock mantêm as versões travadas. Instaladores de
+fornecedores (NodeSource, Claude Code, Antigravity, o do próprio Hermes) e
+pacotes Debian não estão cobertos. A carência vale só no build: os comandos npm
+do próprio agente não mudam. Para uma correção urgente, faça o build com
+`--build-arg NPM_CONFIG_MIN_RELEASE_AGE=0`.
 
 Versões flutuantes trocam reprodutibilidade por atualização: mudanças ou falhas
 do upstream podem quebrar builds ou compatibilidade. Rebuilds não reiniciam
@@ -1375,7 +1386,7 @@ just run opencode run "Summarize the mounted project."
 
 ### `pi`
 
-Use quando quiser o Pi Coding Agent. A imagem inclui `uv`/`uvx` atuais em
+Use quando quiser o Pi Coding Agent. A imagem inclui `uv`/`uvx` em
 `/usr/local/bin`, disponíveis ao agente não-root mesmo com `/home/agent` nova ou
 substituída. Use `just rebuild pi` para resolver ferramentas atuais da imagem.
 

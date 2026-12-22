@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST_KEY = re.compile(r"^\s*(ports|volumes):\s*(.*?)\s*$")
 ANCHOR = re.compile(r"^\s*[\w.-]+:\s*&([\w-]+)\s*$")
 LOOPBACK_PORT = re.compile(r"""^['"]?\$\{(\w+_BIND_ADDRESS):-127\.0\.0\.1\}:""")
+# #50: the one tool pin. A `COPY --from` image stage has no release cooldown,
+# so uv is pinned to a release at least 7 days old.
+UV_COPY = (r"COPY --from=ghcr\.io/astral-sh/uv:\d+\.\d+\.\d+@sha256:[a-f0-9]{64} "
+           r"/uv /uvx /usr/local/bin/")
+NPM_COOLDOWN = "ARG NPM_CONFIG_MIN_RELEASE_AGE=7"
 HOST_DIR_SOURCE = re.compile(r"^\$\{(?:WORKSPACE_PATH|AGENT_HOME_PATH):\?[^}]*\}$")
 # Narrow exception: codex-ollama mounts a model catalog file, read-only, that
 # defaults to the template's own copy. No other template mounts anything else.
@@ -245,10 +250,12 @@ class ContractCheck:
         self.require_contains("templates/agy/Dockerfile", self.read("templates/agy/Dockerfile"),
                               "--dir /usr/local/bin", "agy installed outside the mounted home")
         # PR #27: uv/uvx must live in the image, not in the replaceable home.
-        self.require_contains(
+        # #50: an image stage has no release cooldown, so uv is pinned by tag
+        # and digest to a release at least 7 days old (the one allowed pin).
+        self.require_regex(
             "templates/pi/Dockerfile", self.read("templates/pi/Dockerfile"),
-            "COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/",
-            "floating uv/uvx installed outside the mounted home")
+            rf"^{UV_COPY}$",
+            "uv/uvx pinned by tag and digest, installed outside the mounted home")
 
     def check_tool_update_policy(self) -> None:
         # Owner policy (#29): only the Debian base is pinned; tools follow
@@ -271,8 +278,10 @@ class ContractCheck:
                 self.fail(relative, "tool update policy forbids fixed tool versions/checksums "
                                     "(pins need owner approval; report the incompatibility)")
             for line in code.splitlines():
-                if "@sha256:" in line and not line.startswith("FROM debian:"):
-                    self.fail(relative, "only the Debian base may be digest-pinned")
+                if "@sha256:" in line and not line.startswith("FROM debian:") and not (
+                        template.name == "pi" and re.fullmatch(UV_COPY, line)):
+                    self.fail(relative, "only the Debian base (and Pi's uv, #50) "
+                                        "may be digest-pinned")
             self.require_regex(relative, text, r"^FROM debian:\S+@sha256:[a-f0-9]{64}$",
                                "digest-pinned Debian base")
             # PR #46: the digest is pinned, so only an upgrade brings Debian
@@ -298,6 +307,31 @@ class ContractCheck:
                            self.read("templates/hermes/Dockerfile"),
                            ["--locked", "npm ci --no-audit --no-fund"])
 
+    def check_release_cooldown(self) -> None:
+        # #50: floating installs resolve the newest release, so a hijacked one
+        # published minutes before a rebuild would land in the image. The ARG
+        # makes npm skip versions younger than 7 days, for every npm install
+        # after it in the build; it must come after FROM to reach them.
+        for template in self.templates():
+            relative = f"templates/{template.name}/Dockerfile"
+            lines = self.read(relative).splitlines()
+            cooldown = next((i for i, line in enumerate(lines)
+                             if line.strip() == NPM_COOLDOWN), None)
+            base = next((i for i, line in enumerate(lines) if line.startswith("FROM ")), None)
+            npm = next((i for i, line in enumerate(lines)
+                        if re.search(r"\bnpm (?:install|i|ci)\b", line)
+                        and not line.lstrip().startswith("#")), None)
+            for line in lines:
+                if (re.search(r"min.release.age", line, re.IGNORECASE)
+                        and line.strip() != NPM_COOLDOWN and not line.lstrip().startswith("#")):
+                    self.fail(relative, "release cooldown is set only by "
+                                        f"{NPM_COOLDOWN!r}: {line.strip()}")
+            if cooldown is None:
+                self.fail(relative, f"missing npm release cooldown: {NPM_COOLDOWN!r}")
+            elif base is None or cooldown < base or (npm is not None and cooldown > npm):
+                self.fail(relative, f"{NPM_COOLDOWN!r} must sit between FROM and the "
+                                    "first npm install")
+
     def check_shared_file_copies(self) -> None:
         # PR #18: each template is its own build context, so a shared helper is
         # copied into every template that ships it, and the copies drifted once.
@@ -319,6 +353,7 @@ class ContractCheck:
         self.check_copy_file_modes()
         self.check_self_update_guards()
         self.check_tool_update_policy()
+        self.check_release_cooldown()
         self.check_shared_file_copies()
 
         if self.errors:

@@ -144,13 +144,48 @@ class ContractCheckTests(unittest.TestCase):
                 with self.subTest(template=template, change=new):
                     self.reject_change(relative, old, new, message)
 
-    def test_uv_must_float_outside_home(self) -> None:
-        for replacement in ["uv:0.11.11", "uv:latest@sha256:" + "a" * 64]:
-            with self.subTest(replacement=replacement):
-                self.reject_change("templates/pi/Dockerfile", "uv:latest", replacement,
-                                   "floating uv/uvx")
-        self.reject_change("templates/pi/Dockerfile", "/uv /uvx /usr/local/bin/",
-                           "/uv /uvx /home/agent/.local/bin/", "floating uv/uvx")
+    def test_uv_stays_pinned_outside_home(self) -> None:
+        dockerfile = "templates/pi/Dockerfile"
+        line = next(line for line in (self.root / dockerfile).read_text().splitlines()
+                    if line.startswith("COPY --from=ghcr.io/astral-sh/uv:"))
+        tag, digest = line.split()[1].removeprefix("--from=ghcr.io/astral-sh/uv:").split("@")
+        for old, new in [(f"{tag}@{digest}", "latest"),
+                         (f"@{digest}", ""),
+                         (f"{tag}@", "latest@"),
+                         ("/uv /uvx /usr/local/bin/", "/uv /uvx /home/agent/.local/bin/")]:
+            with self.subTest(change=new):
+                self.reject_change(dockerfile, old, new, "uv/uvx pinned by tag and digest")
+
+    def test_uv_digest_exception_stays_narrow(self) -> None:
+        pinned = "COPY --from=ghcr.io/astral-sh/other:1.0.0@sha256:" + "a" * 64 + " /x /usr/local/bin/\n"
+        for template in ["pi", "codex"]:
+            with self.subTest(template=template):
+                self.reject_change(f"templates/{template}/Dockerfile", "USER agent\n",
+                                   pinned + "USER agent\n", "may be digest-pinned")
+
+    def test_every_template_keeps_npm_release_cooldown(self) -> None:
+        cooldown = "ARG NPM_CONFIG_MIN_RELEASE_AGE=7\n"
+        for path in sorted((self.root / "templates").glob("*/Dockerfile")):
+            relative = str(path.relative_to(self.root))
+            text = path.read_text()
+            first_npm = text[text.index("npm install --global"):]
+            moved = text.replace(cooldown, "").replace(first_npm, first_npm.replace(
+                "\n", "\n" + cooldown, 1), 1)
+            for message, change in [
+                ("missing npm release cooldown", lambda t: t.replace(cooldown, "")),
+                ("missing npm release cooldown", lambda t: t.replace(cooldown, cooldown.replace("7", "0"))),
+                ("must sit between FROM and the first npm install", lambda t: moved),
+                ("release cooldown is set only by", lambda t: t.replace(
+                    "ENV DEBIAN_FRONTEND", "ENV NPM_CONFIG_MIN_RELEASE_AGE=0\nENV DEBIAN_FRONTEND")),
+                ("release cooldown is set only by", lambda t: t.replace(
+                    "npm install --global", "npm install --min-release-age=0 --global")),
+            ]:
+                with self.subTest(template=path.parent.name, message=message):
+                    path.write_text(change(text))
+                    try:
+                        self.assert_rejected(message)
+                    finally:
+                        path.write_text(text)
 
     def test_rebuild_refreshes_layers_and_external_images(self) -> None:
         for flag in ["--no-cache", "--pull"]:
