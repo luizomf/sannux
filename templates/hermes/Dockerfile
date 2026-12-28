@@ -20,7 +20,7 @@
 #   on Linux it matters. Upstream's image starts as root and drops to its own
 #   user; this one never runs as root.
 
-FROM nousresearch/hermes-agent:v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
+FROM nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
 
 # Release cooldown: npm installs resolve only versions published at least 7
 # days ago, so a hijacked release is usually pulled before a rebuild picks it
